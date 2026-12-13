@@ -1,8 +1,10 @@
-:root,[data-system]{--paper:#fcfaf5;--ink:#212f2c;--accent:#116456;--on-accent:white;--line:#687d75;--error:#a12613;--gap:1.25rem;--pad:.75rem;--radius:.8rem;--title:Georgia,serif;--shadow:0 12px 35px #0002;--speed:160ms;--focus:#a53807;--layer:10;font:1rem/1.5 system-ui,sans-serif;color:var(--ink);background:var(--paper)}
-[data-mode=Dark]{color-scheme:dark;--paper:#12201f;--ink:#effaf4;--line:#99b5b2;--accent:#84dfce;--on-accent:#11211f;--error:#ffad98;--focus:#ffb96a}
+:root,[data-mode=Light]{color-scheme:light;--paper:#fcfaf5;--ink:#212f2c;--accent:#116456;--on-accent:white;--line:#687d75;--error:#a12613;--focus:#a53807;--pulse-accent:#641030;--pulse-on:white}
+[data-mode=Dark]{color-scheme:dark;--paper:#12201f;--ink:#effaf4;--line:#99b5b2;--accent:#84dfce;--on-accent:#11211f;--error:#ffad98;--focus:#ffb96a;--pulse-accent:#ffdaea;--pulse-on:#210817}
+:root,[data-system]{--gap:1.25rem;--pad:.75rem;--radius:.8rem;--title:Georgia,serif;--shadow:0 12px 35px #0002;--speed:160ms;--layer:10;font:1rem/1.5 system-ui,sans-serif}
+:root,[data-system],[data-mode]{color:var(--ink);background:var(--paper)}
 [data-system=Flat]{--title:system-ui,sans-serif;--gap:.65rem;--pad:.45rem;--radius:.3rem;font-variant-numeric:tabular-nums}
 [data-system=Pulse]{--title:system-ui,sans-serif;--pad:1rem;--radius:1.6rem;font-size:1.125rem;--gap:1rem;font-weight:550}
-[data-system=Pulse] button{outline:2px solid currentColor;outline-offset:-4px}
+[data-system=Pulse] button{box-shadow:inset 0 0 0 2px currentColor;background:var(--pulse-accent);color:var(--pulse-on)}
 *{box-sizing:border-box}
 body{margin:0}
 section[data-system],main{padding:clamp(1rem,4vw,3rem)}
@@ -10,7 +12,7 @@ h1,h2,h3{font-family:var(--title);line-height:1.15;text-wrap:balance}
 button,input,select,textarea,dialog{font:inherit;border:1px solid var(--line);border-radius:var(--radius);color:inherit;background:var(--paper);padding:var(--pad);max-width:100%}
 button{background:var(--accent);color:var(--on-accent);border-color:transparent;cursor:pointer;min-width:2.7rem;transition:filter var(--speed)}
 button:hover{filter:brightness(.9)}
-button:disabled{opacity:.6;cursor:default}
+button:disabled,button[aria-disabled=true]{opacity:.6;cursor:default}
 :focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .row{display:flex;align-items:center;gap:.55rem}
 .row input{width:8rem;min-width:0}
@@ -21,3 +23,6 @@ output{margin-inline:.65rem}
 dialog{box-shadow:var(--shadow);padding:var(--gap);max-width:min(90vw,32rem)}
 dialog::backdrop{background:#001b1c99}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.ui-docs{margin-block-start:2rem;padding-block:1rem;border-top:1px solid var(--line);max-width:70ch}
+.ui-docs pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.ui-docs summary{cursor:pointer;font-weight:bold}

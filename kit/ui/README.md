@@ -19,4 +19,6 @@ Use a local path dependency and load `style.css`. Set `data-system` to Linen, Fl
 - NumberField takes id, label, min, max, value and on_value. Keep the editable string in value and use the Option from on_value to control submission. The input references its error message.
 - Dialog takes title, trigger and children. Escape and Close return focus to the trigger.
 
-See [the catalog](catalog/src/lib.rs) and [the consumer](consumer/src/main.rs) for runnable examples. All packages are private.
+See [the catalog](catalog/src/stories.rs) and [the consumer](consumer/src/main.rs) for runnable examples. All packages are private.
+
+The catalog compiles the examples used in each story and shows their source, API and keyboard notes in the canvas. Its build uses release WASM by default. Set `UI_PROFILE=dev` for quicker local iteration. The standalone extraction script in the repository root accepts a Git revision in `REV` and a destination in `STORYBOOK_OUTPUT`.

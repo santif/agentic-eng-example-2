@@ -1,12 +1,22 @@
 import {test,expect} from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+const errors = new WeakMap()
 test.beforeEach(async ({page})=>{
- page.on('pageerror',e=>console.error(e.message))
+ const issues=[]
+ errors.set(page,issues)
+ page.on('pageerror',e=>issues.push(e.message))
+ page.on('console',m=>{if(m.type()==='error')issues.push(m.location().url+' '+m.text())})
 })
+test.afterEach(async ({page})=>expect(errors.get(page)).toEqual([]))
 const story=name=>'/iframe.html?viewMode=story&id=library-'+name+'--example'
 test('the consumer shares the draft and restores focus',async({page})=>{
  await page.goto('/consumer/')
  await page.getByLabel('Quantity').fill('12')
+ await expect(page.getByLabel('Quantity')).toHaveAccessibleDescription('Choose a quantity from 1 to 10.')
+ await expect(page.getByRole('button',{name:'Add one'})).toHaveAttribute('aria-disabled','true')
+ await expect(page.getByRole('button',{name:'Subtract one'})).toBeVisible()
  await page.getByText('Review').click()
+ await expect(page.getByRole('button',{name:'Done'})).toBeVisible()
  await expect(page.getByRole('dialog')).toContainText('No valid value')
  await page.keyboard.press('Escape')
  await expect(page.getByText('Review')).toBeFocused()
@@ -25,15 +35,71 @@ test('controls and theme preserve focus and input',async({page})=>{
  await expect(field).toBeFocused()
  await page.evaluate(()=>window.__STORYBOOK_ADDONS_CHANNEL__.emit('updateGlobals',{globals:{system:'Pulse',mode:'Dark'}}))
  await expect(page.locator('[data-system]')).toHaveAttribute('data-mode','Dark')
+ await expect(page.locator('[data-system]')).toHaveAttribute('data-system','Pulse')
  await expect(field).toHaveValue('12')
  await expect(field).toBeFocused()
 })
 test('switching stories unmounts an open dialog',async({page})=>{
  await page.goto(story('dialog'))
- await page.getByText('Open').click()
+ await page.getByRole('button',{name:'Open'}).click()
  const modal=await page.getByRole('dialog').elementHandle()
  await page.evaluate(()=>window.__STORYBOOK_ADDONS_CHANNEL__.emit('setCurrentStory',{storyId:'library-button--example',viewMode:'story'}))
- await page.getByText('Apply').click()
+ await page.getByRole('button',{name:'Apply'}).click()
  await expect(page.locator('output')).toHaveText('1')
  expect(await modal.evaluate(d=>[d.open,d.isConnected])).toEqual([false,false])
+})
+test('step controls retain focus and respect both boundaries',async({page})=>{
+ await page.goto(story('numberfield'))
+ const input=page.getByLabel('Quantity')
+ await expect(input).toHaveAttribute('inputmode','numeric')
+ for(const [action,from,end] of [['Decrease','2','1'],['Increase','9','10']]){
+   await input.fill(from)
+   const control=page.getByRole('button',{name:action})
+   await control.focus()
+   await page.keyboard.press('Enter')
+   await expect(input).toHaveValue(end)
+   await expect(control).toHaveAttribute('aria-disabled','true')
+   await page.keyboard.press('Space')
+   await expect(control).toBeFocused()
+   await expect(input).toHaveValue(end)
+ }
+ await page.evaluate(()=>window.__STORYBOOK_ADDONS_CHANNEL__.emit('updateStoryArgs',{storyId:'library-numberfield--example',updatedArgs:{max:0}}))
+ await expect(input).toHaveAccessibleDescription(/No values/)
+ await expect(input).toHaveValue('10')
+})
+for(const system of ['Linen','Flat','Pulse'])for(const mode of ['Light','Dark']){
+ test(system+' '+mode+' focus, inheritance and accessibility',async({page})=>{
+   await page.goto(story('numberfield')+'&globals=system:'+system+';mode:'+mode)
+   const root=page.locator('section[data-system]')
+   await expect(root).toHaveAttribute('data-system',system)
+   await expect(root).toHaveAttribute('data-mode',mode)
+   const button=page.getByRole('button',{name:'Decrease'})
+   const outline=()=>button.evaluate(b=>getComputedStyle(b).outline)
+   const before=await outline()
+   await page.keyboard.press('Tab')
+   await expect(button).toBeFocused()
+   expect(await outline()).not.toBe(before)
+   expect(await outline()).toContain('solid')
+   const colors=await root.evaluate(r=>{
+     const nested=document.createElement('div')
+     nested.dataset.system=r.dataset.system==='Linen'?'Pulse':'Linen'
+     r.appendChild(nested)
+     const result=[r,nested].map(n=>getComputedStyle(n).backgroundColor)
+     nested.remove()
+     return result
+   })
+   expect(colors[0]).toBe(colors[1])
+   expect(colors[0]).toBe(mode==='Dark'?'rgb(18, 32, 31)':'rgb(252, 250, 245)')
+   const results=await new AxeBuilder({page}).include('section[data-system]').withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze()
+   expect(results.violations.map(v=>[v.id,v.nodes.map(n=>n.target)])).toEqual([])
+ })
+}
+test('the catalog exposes the compiled Rust example and keyboard guidance',async({page})=>{
+ await page.goto(story('dialog'))
+ await page.getByText('Usage and Rust example').click()
+ await expect(page.locator('.ui-docs pre code')).toContainText('Dialog')
+ await expect(page.locator('.ui-docs')).toContainText('Escape')
+ await page.getByRole('button',{name:'Open'}).click()
+ await page.keyboard.press('Escape')
+ await expect(page.getByRole('button',{name:'Open'})).toBeFocused()
 })

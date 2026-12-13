@@ -1,5 +1,6 @@
 use leptos::prelude::*;
-use ronda_ui::*;
+mod stories;
+pub use stories::STORIES;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -27,15 +28,15 @@ pub fn mount(root: web_sys::HtmlElement, name: String) -> Demo {
         let label: Signal<String> = Signal::from(args.0);
         let max: Signal<i32> = Signal::from(args.1);
         let disabled: Signal<bool> = Signal::from(args.2);
-        let amount = RwSignal::new("2".to_owned());
-        let current = RwSignal::new(None::<i32>);
-        let count = RwSignal::new(0);
-        match name.as_str(){
- "Button"=>view!{<Button disabled=disabled on_press=Callback::new(move|_|count.update(|v|*v+=1))>{move||label.get()}</Button><output>{move||count.get()}</output>}.into_any(),
- "NumberField"=>view!{<NumberField id="number" label=label min=1 max=max value=amount disabled=disabled on_value=Callback::new(move|v|current.set(v))/><output>{move||current.get().map_or("No valid value".to_owned(),|n|n.to_string())}</output>}.into_any(),
- "Dialog"=>view!{<Dialog title=label trigger="Open".to_owned() disabled=disabled><p>"Review your selection before continuing."</p></Dialog>}.into_any(),
- _=>unreachable!()
- }
+        let story = STORIES.iter().find(|s| s.name == name).unwrap();
+        let example = stories::render(&name, label, max, disabled);
+        let source = format!(
+            "use leptos::prelude::*;\nuse ronda_ui::*;\nfn example(label: Signal<String>, max: Signal<i32>, disabled: Signal<bool>) -> impl IntoView {}",
+            story.example
+        );
+        view! {<div class="ui-demo">{example}</div>
+        <details class="ui-docs"><summary>"Usage and Rust example"</summary>
+        <h2>"API"</h2><p>{story.api}</p><h2>"Accessibility"</h2><p>{story.accessibility}</p><pre><code>{source}</code></pre></details>}
     });
     Demo {
         label,
