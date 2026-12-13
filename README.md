@@ -1,0 +1,45 @@
+# Ronda
+
+Ronda helps people find workshops, book seats and join a waitlist. When a confirmed participant cancels, the first person still waiting gets the seat.
+
+Read the [knowledge base](kb/index.md), [OpenAPI contract](contracts/openapi.json) and [UI guide](kit/ui/README.md).
+
+## Run locally
+
+Use Linux, Bash, Docker Compose, curl, OpenSSL, Rust 1.100.1 with rustfmt and the wasm32-unknown-unknown target, and wasm-bindgen-cli 0.2.130. The browser tests also need Chromium. Run these commands from the repository root.
+
+```sh
+cargo build --locked
+scripts/web.sh
+scripts/up.sh
+scripts/run.sh
+```
+
+The private Compose project binds PostgreSQL, Redis, NATS and Keycloak to loopback ports 16432, 16379, 14222 and 18081. The foreground script starts the BFF at [Ronda](http://127.0.0.1:18080), the gateway on 18082, Scheduling on 18083 and Enrollment on 18084. The BFF serves the WASM build and holds credentials in Redis. Change the display time zone with the TIME_ZONE environment variable.
+
+The local realm creates participant accounts `ana` and `bruno`. The account `clara` can also organize workshops. The generated test password lives in the ignored local environment file. The password grant is enabled for automated integration tests in this development realm only. Keep environment variables and authentication responses out of logs.
+
+Stop the Rust processes with Ctrl+C. Run `source scripts/env.sh` followed by `docker compose down` to stop the local infrastructure. Named volumes persist.
+
+## Verify
+
+```sh
+cargo test --locked
+cargo tree -p enrollment -p scheduling
+cargo run --locked --bin export_contracts
+git diff --exit-code -- contracts
+```
+
+The two domains take an explicit decision time and have no dependencies. The operation registry in `crates/contracts` generates OpenAPI and the MCP tools. Times use Unix seconds. Scheduling writes an outbox event in the same transaction as publication. Enrollment projects that event from JetStream and locks each workshop row before deciding a write.
+
+With all processes running, set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH to the Chromium executable if needed. In a second terminal run
+
+```sh
+source scripts/env.sh
+cargo test --locked -p gateway --test channels --test browser -- --ignored
+cargo test --locked -p redis-kit -p jetstream-kit -- --ignored
+```
+
+These tests use Keycloak, PostgreSQL, Redis and JetStream. Each run creates new workshops. Coverage includes OIDC, CSRF, logout, audience checks, read-only MCP access, enrollment retries, promotion and competing REST and MCP requests for the last seat.
+
+For the isolated UI build, follow the [UI prerequisites](kit/ui/README.md) and run `scripts/extract-ui.sh`.

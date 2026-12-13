@@ -1,0 +1,11 @@
+[package]
+name="identity"
+edition="2024"
+version="0.1.0"
+publish=false
+
+[dependencies]
+jsonwebtoken.workspace=true
+serde.workspace=true
+reqwest.workspace=true
+anyhow.workspace=true

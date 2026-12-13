@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "capacity": {
+      "format": "uint32",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "event_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "organizer": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "starts_at": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "title": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "version": {
+      "const": "WorkshopPublished.v1",
+      "type": "string"
+    },
+    "workshop_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "version",
+    "organizer",
+    "workshop_id",
+    "title",
+    "starts_at",
+    "capacity"
+  ],
+  "title": "WorkshopPublished.v1",
+  "type": "object"
+}

@@ -1,0 +1,29 @@
+.shell{min-height:100dvh;--soft:color-mix(in srgb,var(--accent) 8%,var(--paper));--edge:color-mix(in srgb,var(--ink) 24%,transparent)}
+.shell[data-system=Flat]{--accent:#324d97}
+.shell[data-system=Flat][data-mode=Dark]{--accent:#b8cbff}
+.shell[data-system=Pulse]{--accent:#78284b}
+.shell[data-system=Pulse][data-mode=Dark]{--accent:#ffc7dd}
+header,main{max-width:77rem;margin:auto;padding-inline:clamp(1rem,5vw,4rem)}
+header,nav,.actions{display:flex;align-items:center;gap:var(--gap);flex-wrap:wrap}
+header{justify-content:space-between;padding-block:1.25rem;border-bottom:1px solid var(--edge)}
+.brand{font:800 1.8rem var(--title);text-decoration:none;letter-spacing:-.045em;color:var(--accent)}
+a{color:var(--accent)}
+.prefs{position:relative}
+summary{cursor:pointer;font-weight:650}
+.panel{position:absolute;z-index:var(--layer);right:0;top:calc(100% + .8rem);background:var(--paper);padding:1rem;border-radius:var(--radius);box-shadow:var(--shadow);border:1px solid var(--edge)}
+.panel label,.form,.tiles{display:grid;gap:var(--gap)}
+.intro{max-width:52rem;padding-block:12vh}
+.intro h1{font-size:clamp(3rem,9vw,7.5rem);letter-spacing:-.06em;line-height:1;margin:.35em 0}
+.intro p{font-size:1.2rem}
+.eyebrow,.date{color:var(--accent);font-weight:700;font-size:.9rem}
+.eyebrow{letter-spacing:.1em}
+.cta{display:inline-block;color:var(--on-accent);background:var(--accent);padding:1rem 1.35rem;margin-top:1.5rem;border-radius:var(--radius);font-weight:bold;text-decoration:none}
+nav button,header button,.actions button:not(:last-child){background:transparent;color:var(--accent);border-color:var(--line)}
+h1{font-size:clamp(2rem,5vw,4.4rem);letter-spacing:-.045em;margin-bottom:.5rem}
+.tiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr));padding-block:var(--gap)}
+article,.draft{border-radius:var(--radius);background:var(--soft);padding:var(--gap);border:1px solid var(--edge);overflow-wrap:anywhere}
+article h2{font-size:1.65rem;letter-spacing:-.025em}
+.draft{margin-top:var(--gap)}
+.form{max-width:28rem;padding-block:1rem;gap:.55rem}
+.actions{gap:.6rem}
+[role=status]:not(:empty){padding:.75rem var(--gap);border-inline-start:.25rem solid var(--accent);background:var(--soft);margin-bottom:1rem}

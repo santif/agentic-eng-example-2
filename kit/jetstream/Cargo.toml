@@ -1,0 +1,11 @@
+[package]
+name = "jetstream-kit"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-nats = "0.40"
+futures-util = "0.3"
+anyhow = "1"
+tokio = {version="1",features=["time","macros","rt-multi-thread"]}

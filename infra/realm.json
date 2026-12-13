@@ -1,0 +1,208 @@
+{
+  "realm": "ronda",
+  "enabled": true,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "participant"
+      },
+      {
+        "name": "coordinator"
+      }
+    ]
+  },
+  "clientScopes": [
+    {
+      "name": "read",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true"
+      }
+    },
+    {
+      "name": "enroll",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true"
+      }
+    },
+    {
+      "name": "cancel",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true"
+      }
+    },
+    {
+      "name": "manage",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true"
+      }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "web",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "http://127.0.0.1:18080/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "directAccessGrantsEnabled": true,
+      "optionalClientScopes": [],
+      "defaultClientScopes": [
+        "read",
+        "manage",
+        "enroll",
+        "cancel"
+      ],
+      "protocolMappers": [
+        {
+          "name": "channel",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ronda-rest",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "multivalued": "true",
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true"
+          }
+        },
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "agent",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "http://127.0.0.1:18085/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "directAccessGrantsEnabled": true,
+      "optionalClientScopes": [
+        "enroll",
+        "cancel"
+      ],
+      "defaultClientScopes": [
+        "read"
+      ],
+      "protocolMappers": [
+        {
+          "name": "channel",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ronda-mcp",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "multivalued": "true",
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true"
+          }
+        },
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "ana",
+      "firstName": "Ana",
+      "lastName": "Test",
+      "email": "ana@ronda.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "participant"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "__PASSWORD__",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "bruno",
+      "firstName": "Bruno",
+      "lastName": "Test",
+      "email": "bruno@ronda.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "participant"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "__PASSWORD__",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "clara",
+      "firstName": "Clara",
+      "lastName": "Test",
+      "email": "clara@ronda.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "participant",
+        "coordinator"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "__PASSWORD__",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

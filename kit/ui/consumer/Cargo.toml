@@ -1,0 +1,11 @@
+[package]
+name = "ui-consumer"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+leptos.workspace = true
+wasm-bindgen.workspace = true
+web-sys.workspace = true
+ronda-ui = {path = ".."}

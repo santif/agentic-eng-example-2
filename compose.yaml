@@ -1,0 +1,32 @@
+name: ronda-workshops
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${PG_ADMIN:?}
+      SCHEDULING_PASSWORD: ${SCHEDULING_PASSWORD:?}
+      ENROLLMENT_PASSWORD: ${ENROLLMENT_PASSWORD:?}
+    volumes:
+      - ./infra/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - pg:/var/lib/postgresql/data
+    ports: ["127.0.0.1:16432:5432"]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--aclfile", "/etc/users.acl"]
+    volumes: ["./.local/users.acl:/etc/users.acl:ro"]
+    ports: ["127.0.0.1:16379:6379"]
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js","-sd","/data","-c","/etc/ronda.conf"]
+    volumes: ["stream:/data","./.local/ronda.conf:/etc/ronda.conf:ro"]
+    ports: ["127.0.0.1:14222:4222"]
+  identity:
+    image: quay.io/keycloak/keycloak:26.1
+    command: ["start-dev","--import-realm"]
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:18081
+    volumes: ["./.local/realm.json:/opt/keycloak/data/import/ronda-realm.json:ro"]
+    ports: ["127.0.0.1:18081:8080"]
+volumes:
+  pg:
+  stream:

@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/*","apps/gateway","apps/bff","apps/services","kit/jetstream","kit/redis"]
+exclude = ["kit/ui","apps/spa"]
+
+[profile.dev]
+debug = 0
+
+[workspace.dependencies]
+anyhow = "1"
+axum = "0.8"
+tokio = { version="1", features=["full"] }
+serde = { version="1", features=["derive"] }
+serde_json = "1"
+schemars = "1"
+uuid = { version="1", features=["v4","serde"] }
+reqwest = { version="0.13", default-features=false, features=["json","form","query","rustls"] }
+jsonwebtoken = { version="10", features=["rust_crypto"] }
+sha2 = "0.10"
+base64 = "0.22"

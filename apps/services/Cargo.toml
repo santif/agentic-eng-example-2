@@ -1,0 +1,17 @@
+[package]
+name = "services"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+contracts = {path="../../crates/contracts"}
+sqlx = {version="0.8",default-features=false,features=["runtime-tokio","postgres","json"]}
+enrollment = {path="../../crates/enrollment"}
+scheduling = {path="../../crates/scheduling"}
+jetstream-kit = {path="../../kit/jetstream"}
