@@ -1,0 +1,21 @@
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.secret
+secrets/
+.local/
+target/
+node_modules/
+dist/
+pkg/
+storybook-static/
+*.generated.stories.js
+*.log
+test-results/
+playwright-report/
+.DS_Store
+
+# Local working files
+/tmp/
