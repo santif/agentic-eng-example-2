@@ -2,7 +2,7 @@
 set -euo pipefail
 revision=$(git rev-parse --verify "${REV:-HEAD}^{commit}")
 echo "Extracting kit/ui from $revision"
-work=$(mktemp -d)
+work=$(mktemp -d "${TMPDIR:-$HOME}/.ronda.XXXXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 git archive "$revision:kit/ui" | tar -x -C "$work"
 (

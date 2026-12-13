@@ -43,3 +43,13 @@ cargo test --locked -p redis-kit -p jetstream-kit -- --ignored
 These tests use Keycloak, PostgreSQL, Redis and JetStream. Each run creates new workshops. Coverage includes OIDC, CSRF, logout, audience checks, read-only MCP access, enrollment retries, promotion and competing REST and MCP requests for the last seat.
 
 For the isolated UI build, follow the [UI prerequisites](kit/ui/README.md) and run `scripts/extract-ui.sh`.
+
+### Independent checks and CI
+
+With the services running, start from a clean Git checkout and run `scripts/check.sh`. It needs Clippy, rustfmt and the browser prerequisite above. It runs the deterministic suites in order and writes the Git revision, input digest, commands and outcomes to a local verification receipt. The checks use new identifiers so they can share the persistent development database.
+
+- `scripts/check-domains.sh` builds each domain on its own, offline. Cargo checks the dependency tree and Clippy rejects direct use of clocks.
+- `scripts/extract-kits.sh` copies each infrastructure library and its own lockfile into a fresh directory. The isolated processes receive the connection settings for their respective service and run neutral tests against Redis and JetStream.
+- `STORYBOOK_OUTPUT="$PWD/.local/catalog" scripts/extract-ui.sh` builds and tests the UI from the current commit and retains the static files.
+
+The [CI workflow](.github/workflows/verify.yml) starts a fresh stack and retains the receipt and catalog separately. No external model or editorial approval is part of that workflow. Keep exploratory notes separate and remove credentials, personal data and session information from any shared report.

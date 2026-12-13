@@ -1,0 +1,60 @@
+name: Verify Ronda
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  STORYBOOK_DISABLE_TELEMETRY: "1"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Install build and browser tools
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          echo "RUSTUP_TOOLCHAIN=1.100.1" >> "$GITHUB_ENV"
+          cargo +1.100.1 install wasm-bindgen-cli --version 0.2.130 --locked
+          cd kit/ui
+          npm ci --no-fund --no-audit
+          npx playwright install --with-deps chromium
+          echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(node -p 'require("@playwright/test").chromium.executablePath()')" >> "$GITHUB_ENV"
+      - name: Build and run the local application
+        run: |
+          scripts/up.sh
+          scripts/web.sh
+          cargo build --locked
+          scripts/run.sh >.local/services.log 2>&1 &
+          echo "$!" >.local/run.pid
+          for port in 18080 18082 18083 18084; do
+            curl -sS --retry 90 --retry-delay 2 --retry-connrefused "http://127.0.0.1:$port/" -o /dev/null
+          done
+      - name: Verify domains, contracts, live channels and independent kits
+        run: scripts/check.sh
+      - name: Verify standalone UI and static examples
+        run: |
+          STORYBOOK_OUTPUT="$PWD/.local/catalog" scripts/extract-ui.sh
+          echo "catalog=$GITHUB_SHA PASS" >>.local/verification.txt
+      - name: Retain the static catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog
+          path: .local/catalog
+          if-no-files-found: error
+      - name: Retain deterministic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification
+          path: .local/verification.txt
+      - name: Stop the local stack
+        if: always()
+        run: |
+          if [[ -f .local/run.pid ]]; then kill "$(cat .local/run.pid)" || true; fi
+          source scripts/env.sh
+          docker compose down
