@@ -53,9 +53,15 @@ async fn execute(
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let (scheduling, db, port) = match std::env::args().nth(1).as_deref() {
+        Some("replay") => {
+            let path = std::env::args()
+                .nth(2)
+                .ok_or_else(|| anyhow::anyhow!("Expected a corrected event file"))?;
+            return events::replay(&var("BUS_URL")?, &std::fs::read(path)?).await;
+        }
         Some("scheduling") => (true, "SCHEDULING_DATABASE", 18083),
         Some("enrollment") => (false, "ENROLLMENT_DATABASE", 18084),
-        _ => anyhow::bail!("Expected scheduling or enrollment"),
+        _ => anyhow::bail!("Expected scheduling, enrollment or replay"),
     };
     let pool = PgPool::connect(&var(db)?).await?;
     postgres::migrate(&pool, scheduling).await?;

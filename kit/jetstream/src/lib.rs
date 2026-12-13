@@ -185,3 +185,43 @@ async fn delivery() -> Result<()> {
     b.context.delete_stream(&name).await?;
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires BUS_URL"]
+async fn failed_quarantine_leaves_the_original_unacknowledged() -> Result<()> {
+    let name = format!(
+        "ACK{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    );
+    let topic = format!("{name}.events");
+    let dead = format!("{name}.dead");
+    let bus = Bus::connect(
+        &std::env::var("BUS_URL")?,
+        &name,
+        vec![topic.clone(), dead.clone()],
+    )
+    .await?;
+    let mut queue = bus.queue("reader", &topic).await?;
+    bus.publish(&topic, "one", b"original").await?;
+    let event = queue.next().await?.unwrap();
+    let missing = format!("{name}.unbound");
+    assert!(event.quarantine(&bus, &missing, "invalid").await.is_err());
+    let retry = tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            if let Some(item) = queue.next().await? {
+                break Ok::<_, anyhow::Error>(item);
+            }
+        }
+    })
+    .await??;
+    assert_eq!(retry.payload(), b"original");
+    assert!(queue.metrics().await?.1 > 0);
+    retry.quarantine(&bus, &dead, "invalid").await?;
+    let saved = bus.queue("review", &dead).await?.next().await?.unwrap();
+    assert_eq!(saved.header("Original-Id"), Some("one"));
+    saved.ack().await?;
+    bus.delete_stream().await?;
+    Ok(())
+}

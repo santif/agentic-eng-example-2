@@ -53,3 +53,9 @@ With the services running, start from a clean Git checkout and run `scripts/chec
 - `STORYBOOK_OUTPUT="$PWD/.local/catalog" scripts/extract-ui.sh` builds and tests the UI from the current commit and retains the static files.
 
 The [CI workflow](.github/workflows/verify.yml) starts a fresh stack and retains the receipt and catalog separately. No external model or editorial approval is part of that workflow. Keep exploratory notes separate and remove credentials, personal data and session information from any shared report.
+
+### Recover publication delivery
+
+Scheduling reports the age of the oldest pending outbox record in seconds, including during a broker outage. Enrollment reports pending deliveries and redeliveries. Pool and connection failures, deadlocks, serialization failures and lock timeouts retry with increasing delays. Invalid events, permanent data errors and failed constraints go to the durable subject `quarantine.published.v1`. The broker must confirm the quarantine write before the original delivery is acknowledged.
+
+Review the reason and original identifier on the next quarantined event. After correcting its cause, validate the corrected payload against the [event schema](contracts/WorkshopPublished.v1.schema.json). Keep the event identifier. From a shell with `scripts/env.sh` sourced, run `cargo run --locked -p services -- replay "$CORRECTED_EVENT_FILE"`. The command handles one event. A mismatched identifier, invalid payload or duplicate publication within the five-second broker window leaves the quarantined item available for redelivery. Verify the resulting workshop through a fresh detail query.
