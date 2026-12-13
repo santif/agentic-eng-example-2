@@ -1,3 +1,13 @@
+mod compounds;
+pub use compounds::*;
+mod navigation;
+pub use navigation::*;
+mod controls;
+mod feedback;
+mod layout;
+pub use controls::*;
+pub use feedback::*;
+pub use layout::*;
 use leptos::{html, prelude::*};
 
 #[component]
@@ -25,10 +35,11 @@ pub fn Input(
     #[prop(optional, into)] invalid: Signal<bool>,
     #[prop(optional)] description: String,
     #[prop(optional)] inputmode: Option<&'static str>,
+    #[prop(optional)] list: Option<String>,
     #[prop(default = "text")] kind: &'static str,
     #[prop(optional, into)] disabled: Signal<bool>,
 ) -> impl IntoView {
-    view! {<input id=id type=kind inputmode=inputmode prop:value=move||value.get() disabled=move||disabled.get() aria-invalid=move||invalid.get().to_string() aria-describedby=description on:input=move|ev|value.set(event_target_value(&ev))/>}
+    view! {<input id=id type=kind inputmode=inputmode list=list prop:value=move||value.get() disabled=move||disabled.get() aria-invalid=move||invalid.get().to_string() aria-describedby=description on:input=move|ev|value.set(event_target_value(&ev))/>}
 }
 #[component]
 pub fn FormField(
@@ -94,6 +105,7 @@ pub fn NumberField(
 pub fn Dialog(
     #[prop(into)] title: Signal<String>,
     #[prop(into)] trigger: Signal<String>,
+    #[prop(optional)] drawer: bool,
     #[prop(default = "Close")] close_label: &'static str,
     children: Children,
     #[prop(optional, into)] disabled: Signal<bool>,
@@ -117,7 +129,7 @@ pub fn Dialog(
         }
     });
     view! {<Button on_press=open disabled=disabled>{move||trigger.get()}</Button>
-    <dialog node_ref=dialog aria-label=move||title.get()><h2>{move||title.get()}</h2>{children()}<Button on_press=close>{close_label}</Button></dialog>}
+    <dialog class:ui-drawer=drawer node_ref=dialog aria-label=move||title.get()><h2>{move||title.get()}</h2>{children()}<Button on_press=close>{close_label}</Button></dialog>}
 }
 #[test]
 fn draft() {
