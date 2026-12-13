@@ -1,0 +1,12 @@
+[package]
+name = "participant-client"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+contracts = { path = "../contracts" }
+rmcp = { version = "=1.7.0", default-features = false, features = ["client"] }
+serde_json.workspace = true
+uuid.workspace = true
+time = { version = "0.3", features = ["formatting"] }

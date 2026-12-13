@@ -1021,6 +1021,7 @@ dependencies = [
  "contracts",
  "identity",
  "jsonschema",
+ "participant-client",
  "playwright-rs",
  "redis-kit",
  "reqwest",
@@ -1981,6 +1982,17 @@ dependencies = [
  "redox_syscall 0.9.5",
  "smallvec",
  "windows-link",
+]
+
+[[package]]
+name = "participant-client"
+version = "0.1.0"
+dependencies = [
+ "contracts",
+ "rmcp",
+ "serde_json",
+ "time",
+ "uuid",
 ]
 
 [[package]]

@@ -22,3 +22,4 @@ jsonschema = {version="0.65", default-features=false}
 base64.workspace=true
 sha2.workspace=true
 sqlx = {version="0.8",default-features=false,features=["runtime-tokio","postgres","json"]}
+participant-client = { path = "../../crates/participant-client" }

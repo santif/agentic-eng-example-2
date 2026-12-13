@@ -1,4 +1,5 @@
 mod support;
+use participant_client::{Confirmed, Proposal};
 use playwright_rs::{Page, Playwright};
 use reqwest::Client;
 use rmcp::ServiceExt;
@@ -149,24 +150,29 @@ async fn workshop_journey() -> anyhow::Result<()> {
     anna.locator("text=Enrollment confirmed.")
         .wait_for(None)
         .await?;
+    let card: contracts::Card = serde_json::from_value(workshop)?;
+    let confirmation = browser.new_page().await?;
+    let first = confirm(
+        &confirmation,
+        Proposal::seat(card),
+        &title,
+        "Take a free seat only",
+    )
+    .await?;
     let agent = ()
         .serve(transport(
             agent_grant(browser.new_page().await?, "read enroll").await?,
         ))
         .await?;
-    for (consent, field, result) in [
-        (false, "error", "workshop_full"),
-        (true, "status", "waiting"),
-    ] {
-        let args =
-            json!({"workshop_id":workshop["workshop_id"],"allow_waitlist":consent,"intent":key()});
-        let receipt = agent
-            .call_tool(call("enroll", args))
-            .await?
-            .structured_content
-            .unwrap();
-        assert_eq!(receipt[field], result);
-    }
+    let full = agent.call_tool(first.request()).await?;
+    assert_eq!(
+        full.structured_content.as_ref().unwrap()["error"],
+        "workshop_full"
+    );
+    let offer = first.waitlist_offer(&full).expect("waitlist offer");
+    let second = confirm(&confirmation, offer, &title, "Otherwise join the waitlist").await?;
+    let waiting = agent.call_tool(second.request()).await?;
+    assert_eq!(waiting.structured_content.unwrap()["status"], "waiting");
     agent.cancel().await?;
     anna.locator("button:text-is('My enrollments')")
         .click(None)
@@ -406,4 +412,34 @@ async fn agent_grant(page: Page, scope: &str) -> anyhow::Result<String> {
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("Missing grant"))?
         .to_owned())
+}
+
+// The test host presents the participant client's plain-text question and
+// exercises a separate accessible choice for each proposed action.
+async fn confirm(
+    page: &Page,
+    proposal: Proposal,
+    title: &str,
+    effect: &str,
+) -> anyhow::Result<Confirmed> {
+    let prompt = proposal.prompt().expect("valid workshop time");
+    let text = prompt
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let html = format!(
+        r#"<!doctype html><html lang="en"><title>Review request</title>
+    <main><h1>Review request</h1><label><input type="checkbox"> {text}</label></main></html>"#
+    );
+    page.set_content(&html, None).await?;
+    let decision = page.locator("input");
+    let accessible = decision.aria_snapshot(None).await?;
+    for value in [title, "2040-06-10", effect] {
+        assert!(accessible.contains(value));
+    }
+    assert!(!decision.is_checked().await?);
+    decision.check(None).await?;
+    proposal
+        .decide(decision.is_checked().await?)
+        .ok_or_else(|| anyhow::anyhow!("Request declined"))
 }
