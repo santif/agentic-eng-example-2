@@ -29,9 +29,11 @@ pub async fn token(name: &str, client: &str, scope: &str) -> String {
     value["access_token"].as_str().unwrap().into()
 }
 pub fn transport(token: String) -> StreamableHttpClientTransport<reqwest::Client> {
+    transport_at(&var("GATEWAY").unwrap(), token)
+}
+pub fn transport_at(base: &str, token: String) -> StreamableHttpClientTransport<reqwest::Client> {
     StreamableHttpClientTransport::from_config(
-        StreamableHttpClientTransportConfig::with_uri(format!("{}/mcp", var("GATEWAY").unwrap()))
-            .auth_header(token),
+        StreamableHttpClientTransportConfig::with_uri(format!("{base}/mcp")).auth_header(token),
     )
 }
 pub fn key() -> String {

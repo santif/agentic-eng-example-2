@@ -69,3 +69,7 @@ Run `cargo run --locked --bin export_contracts` and `cargo run --locked -p knowl
 The gateway reads `SCHEDULING_URL` and `ENROLLMENT_URL` for its internal destinations. Defaults are the loopback URLs shown above. Configure only trusted service endpoints. The SPA release build runs under a content security policy that pins its bootstrap script. Rebuild and restart the BFF when that script changes.
 
 The browser journey uses the agent's loopback redirect on port 18085 and discovers Keycloak from the protected resource. It starts with a read grant and requests enrollment separately. Each tool advertises one output schema covering its successful result and operation-specific rejections. The dedicated expiry check waits for a real token to expire (about five minutes in the local realm). The manual clock and reset exist only inside the test adapter. There are no public control routes.
+
+### Local outage tests
+
+Use `scripts/faults.sh` only when the Ronda stack is dedicated to testing. It stops and restarts Redis and NATS in the local `ronda-workshops` project, one at a time. It checks both databases for premature writes, compares the browser's intent before and after recovery, and follows a pending publication through the outbox and inbox. Run it separately from other live tests. CI includes it by setting `RONDA_FAULT_TESTS=1` when running `scripts/check.sh`. The isolated quota test uses a fresh Redis prefix and an ephemeral loopback listener.

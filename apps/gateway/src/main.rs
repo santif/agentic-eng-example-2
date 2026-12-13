@@ -224,8 +224,17 @@ impl ServerHandler for Gateway {
 }
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let app = router(
+        var("GATEWAY")?,
+        var("QUOTA").unwrap_or("120".into()).parse()?,
+        "quota",
+    )
+    .await?;
+    axum::serve(tokio::net::TcpListener::bind("127.0.0.1:18082").await?, app).await?;
+    Ok(())
+}
+async fn router(base: String, max: u64, prefix: &str) -> anyhow::Result<Router> {
     let issuer = Issuer::load(var("ISSUER")?).await?;
-    let base = var("GATEWAY")?;
     let metadata = json!({"resource":format!("{base}/mcp"),"authorization_servers":[issuer.url],"scopes_supported":["read","enroll","cancel"],"bearer_methods_supported":["header"]});
     let g = Gateway(Arc::new(App {
         issuer,
@@ -233,8 +242,8 @@ async fn main() -> anyhow::Result<()> {
         scheduling: var("SCHEDULING_URL").unwrap_or_else(|_| "http://127.0.0.1:18083".into()),
         enrollment: var("ENROLLMENT_URL").unwrap_or_else(|_| "http://127.0.0.1:18084".into()),
         internal: var("INTERNAL")?,
-        max: var("QUOTA").unwrap_or("120".into()).parse()?,
-        quota: redis_kit::Store::new(&var("RATE_URL")?, "quota", Duration::from_secs(2))?,
+        max,
+        quota: redis_kit::Store::new(&var("RATE_URL")?, prefix, Duration::from_secs(2))?,
         http: reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(8))
@@ -257,6 +266,58 @@ async fn main() -> anyhow::Result<()> {
             get(move || async { Json(metadata) }),
         )
         .with_state(g);
-    axum::serve(tokio::net::TcpListener::bind("127.0.0.1:18082").await?, app).await?;
+    Ok(app)
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../tests/support/mod.rs"]
+mod support;
+
+#[tokio::test]
+#[ignore = "requires the local environment"]
+async fn shared_quota_is_scoped_by_actor_and_operation() -> anyhow::Result<()> {
+    use rmcp::ServiceExt;
+    use support::{call, key, token, transport_at};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let base = format!("http://{}", listener.local_addr()?);
+    let app = router(base.clone(), 2, &format!("quota:{}", key())).await?;
+    let task = tokio::spawn(async move { axum::serve(listener, app).await });
+    let browser = token("ana", "web", "read").await;
+    let peer = ().serve(transport_at(&base, token("ana", "agent", "read").await)).await?;
+    let http = reqwest::Client::new();
+    let search = || {
+        http.get(format!("{base}/api/search_workshops"))
+            .bearer_auth(&browser)
+    };
+    assert_eq!(search().send().await?.status(), 200);
+    let result = peer.call_tool(call("search_workshops", json!({}))).await?;
+    assert!(result.structured_content.unwrap()["items"].is_array());
+    let limited = search().send().await?;
+    assert_eq!(limited.status(), 429);
+    let retry = limited.headers()["retry-after"].to_str()?.parse::<u64>()?;
+    assert!((1..=60).contains(&retry));
+    assert_eq!(limited.json::<Value>().await?["retry_after"], retry);
+    let rejection = peer.call_tool(call("search_workshops", json!({}))).await?;
+    assert_eq!(rejection.is_error, Some(true));
+    let body = rejection.structured_content.unwrap();
+    assert_eq!(body["error"], "rate_limited");
+    assert!(
+        body["retry_after"]
+            .as_u64()
+            .is_some_and(|v| (1..=60).contains(&v))
+    );
+    let independent = peer
+        .call_tool(call("list_my_enrollments", json!({})))
+        .await?;
+    assert!(independent.structured_content.unwrap()["items"].is_array());
+    let other = http
+        .get(format!("{base}/api/search_workshops"))
+        .bearer_auth(token("bruno", "web", "read").await)
+        .send()
+        .await?;
+    assert_eq!(other.status(), 200);
+    peer.cancel().await?;
+    task.abort();
     Ok(())
 }

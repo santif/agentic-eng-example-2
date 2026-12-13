@@ -30,7 +30,9 @@ check cargo run --locked -p knowledge
 check git diff --exit-code "$revision" -- contracts
 check cargo test --locked -p identity -- --ignored
 check cargo test --locked -p services --bin services -- --ignored --test-threads=1
+check cargo test --locked -p gateway --bin gateway -- --ignored
 check cargo test --locked -p gateway --test channels --test browser -- --ignored --test-threads=1
 check cargo test --locked -p gateway --test expiration -- --ignored
+if [[ ${RONDA_FAULT_TESTS:-0} == 1 ]]; then check scripts/faults.sh; fi
 check scripts/extract-kits.sh
 check git diff --exit-code "$revision" --

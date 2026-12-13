@@ -35,7 +35,7 @@ jobs:
             curl -sS --retry 90 --retry-delay 2 --retry-connrefused "http://127.0.0.1:$port/" -o /dev/null
           done
       - name: Verify domains, contracts, live channels and independent kits
-        run: scripts/check.sh
+        run: RONDA_FAULT_TESTS=1 scripts/check.sh
       - name: Verify standalone UI and static examples
         run: |
           STORYBOOK_OUTPUT="$PWD/.local/catalog" scripts/extract-ui.sh
