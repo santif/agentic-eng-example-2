@@ -129,6 +129,39 @@ pub struct Op {
     pub output: fn() -> Value,
 }
 impl Op {
+    fn codes(&self) -> Vec<Code> {
+        use Code::*;
+        let mut codes = vec![
+            Unauthorized,
+            Forbidden,
+            RateLimited,
+            Unavailable,
+            InvalidRequest,
+        ];
+        if self.write {
+            codes.extend([IntentConflict, InvalidIntent])
+        }
+        codes.extend(self.errors);
+        codes
+    }
+
+    /// Both successful and rejected tool calls carry structured content.
+    pub fn tool_output(&self) -> Value {
+        let mut success = (self.output)();
+        let object = success.as_object_mut().unwrap();
+        let defs = object.remove("$defs");
+        object.remove("$schema");
+        let failure = json!({
+            "type":"object","required":["error"],"additionalProperties":false,
+            "properties":{"error":{"type":"string","enum":self.codes()},"retry_after":{"type":"integer","minimum":1}}
+        });
+        let mut schema = json!({"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","oneOf":[success,failure]});
+        if let Some(defs) = defs {
+            schema["$defs"] = defs;
+        }
+        schema
+    }
+
     pub fn path(&self) -> String {
         format!("/api/{}", self.id)
     }
@@ -156,7 +189,7 @@ ops! {
  Search(Search)->Page,"search_workshops","ENR-SEARCH","read",false,true,"participant",[],"Search by title, start time and availability. Use the cursor to fetch the next page.";
  Get(Workshop)->Card,"get_workshop","ENR-DETAIL","read",false,true,"participant",[NotFound],"Get the start time in Unix seconds and current availability.";
  Mine(Empty)->Bookings,"list_my_enrollments","ENR-MINE","read",false,true,"participant",[],"List my enrollments and their current status.";
- Enroll(Enroll)->Booking,"enroll","ENR-ENROLL","enroll",true,true,"participant",[NotFound,AlreadyEnrolled,WorkshopFull,Closed,InvalidCapacity],"Confirm the workshop and time before enrolling. After workshop_full, ask for waitlist consent and use a new intent key. Changing arguments with the same key returns intent_conflict.";
+ Enroll(Enroll)->Booking,"enroll","ENR-ENROLL","enroll",true,true,"participant",[NotFound,AlreadyEnrolled,WorkshopFull,Closed,InvalidCapacity],"Confirm the workshop and time before enrolling. A not_found receipt persists if publication is still pending. Read the workshop again before a new intent. After workshop_full, ask for waitlist consent and use a new intent key. Changing arguments with the same key returns intent_conflict.";
  Cancel(Cancel)->Booking,"cancel_enrollment","ENR-CANCEL","cancel",true,true,"participant",[NotFound,AlreadyCancelled,Closed,InvalidCapacity],"Confirm the workshop, time and loss of the seat before cancelling.";
  Draft(Draft)->Card,"create_draft","SCH-DRAFT","manage",true,false,"coordinator",[InvalidDraft],"Create a draft with a start time in Unix seconds.";
  Publish(Publish)->Card,"publish","SCH-PUBLISH","manage",true,false,"coordinator",[NotFound,AlreadyPublished,Closed],"Publish a draft I own.";
@@ -212,18 +245,7 @@ pub fn openapi() -> Value {
             let parameters:Vec<_>=schema["properties"].as_object().into_iter().flatten().map(|(k,s)|json!({"name":k,"in":"query","required":schema["required"].as_array().is_some_and(|a|a.contains(&json!(k))),"schema":s})).collect();
             operation["parameters"] = json!(parameters);
         }
-        let mut codes = vec![
-            Unauthorized,
-            Forbidden,
-            RateLimited,
-            Unavailable,
-            InvalidRequest,
-        ];
-        if o.write {
-            codes.extend([IntentConflict, InvalidIntent])
-        }
-        codes.extend(o.errors);
-        for code in codes {
+        for code in o.codes() {
             let status = match code {
                 InvalidIntent | InvalidRequest => "400",
                 Unauthorized => "401",
@@ -252,7 +274,7 @@ pub fn openapi() -> Value {
 /// The operation ID is also the public MCP tool name.
 pub fn mcp_tools() -> Value {
     let tools: Vec<_> = OPS.iter().filter(|op| op.tool).map(|op| {
-        json!({"name":op.id,"description":op.about,"inputSchema":(op.input)(),"outputSchema":(op.output)()})
+        json!({"name":op.id,"description":op.about,"inputSchema":(op.input)(),"outputSchema":op.tool_output()})
     }).collect();
     json!({"tools": tools})
 }

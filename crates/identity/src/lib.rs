@@ -2,7 +2,7 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jw
 use serde::Deserialize;
 use std::{
     collections::HashSet,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Clone, Deserialize)]
@@ -28,23 +28,47 @@ pub fn now() -> u64 {
 }
 pub struct Issuer {
     pub url: String,
-    keys: JwkSet,
+    keys: tokio::sync::RwLock<JwkSet>,
+    last_refresh: tokio::sync::Mutex<Option<Instant>>,
 }
 impl Issuer {
     pub async fn load(url: String) -> anyhow::Result<Self> {
-        let keys = reqwest::Client::new()
+        let keys = Self::fetch(&url).await?;
+        Ok(Self {
+            url,
+            keys: tokio::sync::RwLock::new(keys),
+            last_refresh: Default::default(),
+        })
+    }
+    async fn fetch(url: &str) -> anyhow::Result<JwkSet> {
+        Ok(reqwest::Client::new()
             .get(format!("{url}/protocol/openid-connect/certs"))
             .timeout(Duration::from_secs(5))
             .send()
             .await?
             .error_for_status()?
             .json()
-            .await?;
-        Ok(Self { url, keys })
+            .await?)
     }
-    pub fn verify(&self, token: &str, audience: &str, client: &str) -> Option<Claims> {
-        let kid = decode_header(token).ok()?.kid?;
-        let key = DecodingKey::from_jwk(self.keys.find(&kid)?).ok()?;
+    async fn key(&self, kid: &str) -> Option<DecodingKey> {
+        if let Some(key) = self.keys.read().await.find(kid) {
+            return DecodingKey::from_jwk(key).ok();
+        }
+        // Coalesce concurrent misses and bound requests caused by unknown key IDs.
+        let mut last = self.last_refresh.lock().await;
+        if last.is_none_or(|t| t.elapsed() >= Duration::from_secs(10)) {
+            *last = Some(Instant::now());
+            let refreshed = Self::fetch(&self.url).await.ok()?;
+            *self.keys.write().await = refreshed;
+        }
+        DecodingKey::from_jwk(self.keys.read().await.find(kid)?).ok()
+    }
+    pub async fn verify(&self, token: &str, audience: &str, client: &str) -> Option<Claims> {
+        let header = decode_header(token).ok()?;
+        if header.alg != Algorithm::RS256 {
+            return None;
+        }
+        let key = self.key(&header.kid?).await?;
         let mut v = Validation::new(Algorithm::RS256);
         v.leeway = 0;
         v.validate_nbf = true;
@@ -58,4 +82,25 @@ impl Issuer {
             .retain(|r| matches!(r.as_str(), "participant" | "coordinator"));
         (claims.exp > now() && claims.azp == client && !claims.sub.is_empty()).then_some(claims)
     }
+}
+
+#[tokio::test]
+#[ignore = "requires the local Keycloak realm"]
+async fn an_unknown_key_triggers_one_refresh() -> anyhow::Result<()> {
+    let issuer = Issuer::load(std::env::var("ISSUER")?).await?;
+    let kid = issuer
+        .keys
+        .read()
+        .await
+        .keys
+        .iter()
+        .find_map(|key| key.common.key_id.clone())
+        .unwrap();
+    issuer.keys.write().await.keys.clear();
+    assert!(issuer.key(&kid).await.is_some());
+    let time = *issuer.last_refresh.lock().await;
+    assert!(time.is_some());
+    assert!(issuer.key("unknown").await.is_none());
+    assert_eq!(*issuer.last_refresh.lock().await, time);
+    Ok(())
 }

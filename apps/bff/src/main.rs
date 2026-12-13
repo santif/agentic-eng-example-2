@@ -149,10 +149,15 @@ async fn callback(State(a): Shared, h: HeaderMap, Query(q): Query<Callback>) -> 
         .await
         .map_err(|_| BUSY)?;
     let access = tokens["access_token"].as_str().ok_or(AUTH)?;
-    let claims = a.issuer.verify(access, "ronda-rest", "web").ok_or(AUTH)?;
+    let claims = a
+        .issuer
+        .verify(access, "ronda-rest", "web")
+        .await
+        .ok_or(AUTH)?;
     let id = a
         .issuer
         .verify(tokens["id_token"].as_str().ok_or(AUTH)?, "web", "web")
+        .await
         .ok_or(AUTH)?;
     if id.sub != claims.sub || id.nonce.as_deref() != Some(&login.nonce) {
         return Err(AUTH);
@@ -238,6 +243,12 @@ async fn proxy(
         .filter(|o| o.write == body.is_some())
         .ok_or(Failure(404, "not_found"))?;
     let s = session(&a, &h, op.write).await?;
+    if !op.write
+        && h.get("x-csrf")
+            .is_some_and(|v| v.as_bytes() != s.csrf.as_bytes())
+    {
+        return Err(AUTH);
+    }
     let mut url = reqwest::Url::parse(&format!("{}{}", a.gateway, op.path())).map_err(|_| BUSY)?;
     url.set_query(query.as_deref());
     let req = if let Some(v) = body {
@@ -271,20 +282,35 @@ async fn main() -> anyhow::Result<()> {
             .redirect(reqwest::redirect::Policy::none())
             .build()?,
     });
+    let entry = include_str!("../../spa/index.html")
+        .split_once("<script type=\"module\">")
+        .unwrap()
+        .1
+        .split_once("</script>")
+        .unwrap()
+        .0;
+    let digest = base64::engine::general_purpose::STANDARD.encode(Sha256::digest(entry.as_bytes()));
+    let policy = axum::http::HeaderValue::from_str(&format!(
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-{digest}'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; img-src 'self' data:; form-action 'self'"
+    ))?;
     let routes = Router::new()
         .route("/login", get(login))
         .route("/callback", get(callback))
         .route("/session", get(me))
         .route("/logout", post(logout))
         .route("/api/{operation}", get(read).post(write))
-        .layer(axum::middleware::map_response(
-            |mut r: Response| async move {
+        .fallback_service(ServeDir::new("apps/spa/dist"))
+        .layer(axum::middleware::map_response(move |mut r: Response| {
+            r.headers_mut()
+                .insert(header::CONTENT_SECURITY_POLICY, policy.clone());
+            r.headers_mut()
+                .insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
+            async move {
                 r.headers_mut()
                     .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
                 r
-            },
-        ))
-        .fallback_service(ServeDir::new("apps/spa/dist"))
+            }
+        }))
         .with_state(app);
     axum::serve(
         tokio::net::TcpListener::bind("127.0.0.1:18080").await?,

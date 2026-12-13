@@ -209,3 +209,91 @@ async fn promotion_and_race() -> anyhow::Result<()> {
     peer.cancel().await?;
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires the local environment"]
+async fn strict_client_validates_successes_and_rejections() -> anyhow::Result<()> {
+    let coordinator = token("clara", "web", "read").await;
+    let workshop = workshop(&coordinator).await;
+    let peer = ()
+        .serve(transport(
+            token("bruno", "agent", "read enroll cancel").await,
+        ))
+        .await?;
+    let tools = peer.list_all_tools().await?;
+    let validate = |name: &str, reply: rmcp::model::CallToolResult, rejected: bool| {
+        let tool = tools.iter().find(|t| t.name == name).unwrap();
+        let schema = json!(tool.output_schema);
+        let validator = jsonschema::validator_for(&schema).expect("valid advertised schema");
+        assert_eq!(reply.is_error.unwrap_or_default(), rejected);
+        let value = reply.structured_content.expect("structured reply");
+        assert!(validator.is_valid(&value), "invalid output for {name}");
+        value
+    };
+    for tool in &tools {
+        let name = tool.name.as_ref();
+        let request = CallToolRequestParams::new(name.to_owned()).with_arguments(
+            json!({"actor":"other","intent":key()})
+                .as_object()
+                .unwrap()
+                .clone(),
+        );
+        validate(name, peer.call_tool(request).await?, true);
+    }
+    for (id, args) in [
+        ("search_workshops", json!({})),
+        ("get_workshop", json!({"workshop_id":workshop})),
+        ("list_my_enrollments", json!({})),
+    ] {
+        validate(id, peer.call_tool(call(id, args)).await?, false);
+    }
+    let args = || json!({"workshop_id":workshop,"intent":key(),"allow_waitlist":false});
+    let booking = validate(
+        "enroll",
+        peer.call_tool(call("enroll", args())).await?,
+        false,
+    );
+    let other = ().serve(transport(token("ana", "agent", "read enroll").await)).await?;
+    let full = validate(
+        "enroll",
+        other.call_tool(call("enroll", args())).await?,
+        true,
+    );
+    assert_eq!(full["error"], "workshop_full");
+    let cancel = json!({"intent":key(),"enrollment_id":booking["enrollment_id"]});
+    validate(
+        "cancel_enrollment",
+        peer.call_tool(call("cancel_enrollment", cancel)).await?,
+        false,
+    );
+    peer.cancel().await?;
+    other.cancel().await?;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires the local environment"]
+async fn test_controls_have_no_http_routes() -> anyhow::Result<()> {
+    let client = Client::new();
+    let token = token("clara", "web", "read").await;
+    for port in [18080, 18082, 18083, 18084] {
+        for path in [
+            "/test/clock",
+            "/test/reset",
+            "/api/test_clock",
+            "/api/reset",
+        ] {
+            let response = client
+                .post(format!("http://127.0.0.1:{port}{path}"))
+                .bearer_auth(&token)
+                .json(&json!({}))
+                .send()
+                .await?;
+            assert!(
+                matches!(response.status().as_u16(), 404 | 405),
+                "{port}{path}"
+            );
+        }
+    }
+    Ok(())
+}

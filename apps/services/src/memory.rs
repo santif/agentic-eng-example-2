@@ -142,3 +142,113 @@ async fn cross_context_receipts_and_cutoff() {
         );
     }
 }
+
+impl Memory {
+    fn advance_to(&self, instant: i64) {
+        self.0.lock().unwrap().now = instant;
+    }
+    fn reset(&self) {
+        *self.0.lock().unwrap() = Data::default();
+    }
+    async fn add(&self, id: &str, starts_at: i64) {
+        self.receive(Published {
+            event_id: format!("event-{id}"),
+            workshop_id: id.into(),
+            version: "WorkshopPublished.v1".into(),
+            title: format!("Printmaking {id}"),
+            organizer: "owner".into(),
+            starts_at,
+            capacity: 1,
+        })
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+/// Covers ENR-AVAILABILITY#projection
+async fn search_excludes_started_workshops_and_reset_clears_test_data() {
+    let store = Memory::default();
+    for (id, start) in [("past", 9), ("starting", 10), ("next", 11)] {
+        store.add(id, start).await;
+    }
+    store.advance_to(10);
+    let list = store.run("reader", "search_workshops", json!({})).await;
+    let expected = store
+        .run("reader", "get_workshop", json!({"workshop_id":"next"}))
+        .await;
+    assert_eq!(list, json!({"items":[expected],"cursor":null}));
+    store.reset();
+    assert_eq!(
+        store.run("reader", "search_workshops", json!({})).await,
+        json!({"items":[],"cursor":null})
+    );
+    let data = store.0.lock().unwrap();
+    assert!(data.receipts.is_empty() && data.delivered.is_empty() && data.pending.is_empty());
+    assert_eq!(data.now, 0);
+}
+
+#[tokio::test]
+/// Covers ENR-QUEUE#promotion ENR-OWNERSHIP#visibility
+async fn only_active_waiters_count_and_only_the_organizer_sees_them() {
+    let store = Memory::default();
+    store.add("art", 10).await;
+    let args = json!({"workshop_id":"art","allow_waitlist":true,"intent":"enroll"});
+    let mut bookings = vec![];
+    for actor in ["first", "leaving", "next", "last"] {
+        bookings.push(store.run(actor, "enroll", args.clone()).await);
+    }
+    assert_eq!(bookings[1]["position"], 1);
+    assert_eq!(bookings[3]["position"], 3);
+    let cancel = json!({"enrollment_id":bookings[1]["enrollment_id"],"intent":"leave"});
+    let receipt = store.run("leaving", "cancel_enrollment", cancel).await;
+    assert_eq!(receipt["status"], "cancelled");
+    let workshop = json!({"workshop_id":"art"});
+    assert_eq!(
+        store.run("other", "roster", workshop.clone()).await,
+        json!({"error":"forbidden"})
+    );
+    bookings[2]["position"] = json!(1);
+    bookings[3]["position"] = json!(2);
+    assert_eq!(
+        store.run("owner", "roster", workshop).await,
+        json!({"items":[
+            {"actor":"first","booking":bookings[0]},
+            {"actor":"next","booking":bookings[2]},
+            {"actor":"last","booking":bookings[3]}
+        ]})
+    );
+    for (actor, expected) in [
+        ("first", &bookings[0]),
+        ("leaving", &receipt),
+        ("last", &bookings[3]),
+    ] {
+        assert_eq!(
+            store.run(actor, "list_my_enrollments", json!({})).await,
+            json!({"items":[expected]})
+        );
+    }
+    assert_eq!(
+        store.run("other", "list_my_enrollments", json!({})).await,
+        json!({"items":[]})
+    );
+}
+
+#[tokio::test]
+/// Covers REQUEST-RECEIPTS#delayed
+async fn early_enrollment_keeps_its_missing_workshop_receipt() {
+    let store = Memory::default();
+    let mut args = json!({"workshop_id":"art","intent":"early","allow_waitlist":false});
+    let first = store.run("participant", "enroll", args.clone()).await;
+    assert_eq!(first, json!({"error":"not_found"}));
+    store.add("art", 10).await;
+    assert_eq!(
+        store.run("participant", "enroll", args.clone()).await,
+        first
+    );
+    args["intent"] = json!("after");
+    assert_eq!(
+        store.run("participant", "enroll", args).await["status"],
+        "confirmed"
+    );
+}

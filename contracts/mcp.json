@@ -81,27 +81,55 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "cursor": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "items": {
-            "items": {
-              "$ref": "#/$defs/Card"
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "cursor": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/Card"
+                },
+                "type": "array"
+              }
             },
-            "type": "array"
+            "required": [
+              "items"
+            ],
+            "title": "Page",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "enum": [
+                  "unauthorized",
+                  "forbidden",
+                  "rate_limited",
+                  "unavailable",
+                  "invalid_request"
+                ],
+                "type": "string"
+              },
+              "retry_after": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "items"
         ],
-        "title": "Page",
         "type": "object"
       }
     },
@@ -125,43 +153,72 @@
       "name": "get_workshop",
       "outputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "available": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "capacity": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "starts_at": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workshop_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workshop_id",
+              "title",
+              "starts_at",
+              "capacity",
+              "published"
+            ],
+            "title": "Card",
+            "type": "object"
           },
-          "capacity": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "published": {
-            "type": "boolean"
-          },
-          "starts_at": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "workshop_id": {
-            "type": "string"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "enum": [
+                  "unauthorized",
+                  "forbidden",
+                  "rate_limited",
+                  "unavailable",
+                  "invalid_request",
+                  "not_found"
+                ],
+                "type": "string"
+              },
+              "retry_after": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "workshop_id",
-          "title",
-          "starts_at",
-          "capacity",
-          "published"
         ],
-        "title": "Card",
         "type": "object"
       }
     },
@@ -253,24 +310,52 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/Booking"
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/Booking"
+                },
+                "type": "array"
+              }
             },
-            "type": "array"
+            "required": [
+              "items"
+            ],
+            "title": "Bookings",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "enum": [
+                  "unauthorized",
+                  "forbidden",
+                  "rate_limited",
+                  "unavailable",
+                  "invalid_request"
+                ],
+                "type": "string"
+              },
+              "retry_after": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "items"
         ],
-        "title": "Bookings",
         "type": "object"
       }
     },
     {
-      "description": "Confirm the workshop and time before enrolling. After workshop_full, ask for waitlist consent and use a new intent key. Changing arguments with the same key returns intent_conflict.",
+      "description": "Confirm the workshop and time before enrolling. A not_found receipt persists if publication is still pending. Read the workshop again before a new intent. After workshop_full, ask for waitlist consent and use a new intent key. Changing arguments with the same key returns intent_conflict.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -348,32 +433,67 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "enrollment_id": {
-            "type": "string"
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "enrollment_id": {
+                "type": "string"
+              },
+              "position": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "status": {
+                "$ref": "#/$defs/Status"
+              },
+              "workshop": {
+                "$ref": "#/$defs/Card"
+              }
+            },
+            "required": [
+              "enrollment_id",
+              "workshop",
+              "status"
+            ],
+            "title": "Booking",
+            "type": "object"
           },
-          "position": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "status": {
-            "$ref": "#/$defs/Status"
-          },
-          "workshop": {
-            "$ref": "#/$defs/Card"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "enum": [
+                  "unauthorized",
+                  "forbidden",
+                  "rate_limited",
+                  "unavailable",
+                  "invalid_request",
+                  "intent_conflict",
+                  "invalid_intent",
+                  "not_found",
+                  "already_enrolled",
+                  "workshop_full",
+                  "closed",
+                  "invalid_capacity"
+                ],
+                "type": "string"
+              },
+              "retry_after": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "enrollment_id",
-          "workshop",
-          "status"
         ],
-        "title": "Booking",
         "type": "object"
       }
     },
@@ -452,32 +572,66 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "enrollment_id": {
-            "type": "string"
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "enrollment_id": {
+                "type": "string"
+              },
+              "position": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "status": {
+                "$ref": "#/$defs/Status"
+              },
+              "workshop": {
+                "$ref": "#/$defs/Card"
+              }
+            },
+            "required": [
+              "enrollment_id",
+              "workshop",
+              "status"
+            ],
+            "title": "Booking",
+            "type": "object"
           },
-          "position": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "status": {
-            "$ref": "#/$defs/Status"
-          },
-          "workshop": {
-            "$ref": "#/$defs/Card"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "enum": [
+                  "unauthorized",
+                  "forbidden",
+                  "rate_limited",
+                  "unavailable",
+                  "invalid_request",
+                  "intent_conflict",
+                  "invalid_intent",
+                  "not_found",
+                  "already_cancelled",
+                  "closed",
+                  "invalid_capacity"
+                ],
+                "type": "string"
+              },
+              "retry_after": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "enrollment_id",
-          "workshop",
-          "status"
         ],
-        "title": "Booking",
         "type": "object"
       }
     }

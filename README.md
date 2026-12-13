@@ -65,3 +65,7 @@ Review the reason and original identifier on the next quarantined event. After c
 Start from the [coverage table](kb/index.md#coverage). The [operation registry](crates/contracts/src/lib.rs) supplies the route, role, scope, typed request and reply. The [MCP catalog](contracts/mcp.json) uses the operation ID as the tool name. The checker compares the schemas after resolving local references. A live client also checks each advertised tool against the exported catalog.
 
 Run `cargo run --locked --bin export_contracts` and `cargo run --locked -p knowledge -- --write` after changing a relationship. Review the generated diff and run `cargo test --locked -p knowledge`. The negative tests alter the actual bundle in memory to exercise rejection paths.
+
+The gateway reads `SCHEDULING_URL` and `ENROLLMENT_URL` for its internal destinations. Defaults are the loopback URLs shown above. Configure only trusted service endpoints. The SPA release build runs under a content security policy that pins its bootstrap script. Rebuild and restart the BFF when that script changes.
+
+The browser journey uses the agent's loopback redirect on port 18085 and discovers Keycloak from the protected resource. It starts with a read grant and requests enrollment separately. Each tool advertises one output schema covering its successful result and operation-specific rejections. The dedicated expiry check waits for a real token to expire (about five minutes in the local realm). The manual clock and reset exist only inside the test adapter. There are no public control routes.

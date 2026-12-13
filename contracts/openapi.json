@@ -676,7 +676,7 @@
     },
     "/api/enroll": {
       "post": {
-        "description": "Confirm the workshop and time before enrolling. After workshop_full, ask for waitlist consent and use a new intent key. Changing arguments with the same key returns intent_conflict.",
+        "description": "Confirm the workshop and time before enrolling. A not_found receipt persists if publication is still pending. Read the workshop again before a new intent. After workshop_full, ask for waitlist consent and use a new intent key. Changing arguments with the same key returns intent_conflict.",
         "operationId": "enroll",
         "requestBody": {
           "content": {

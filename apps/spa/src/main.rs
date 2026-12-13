@@ -59,6 +59,7 @@ async fn api(id: &str, args: Value, csrf: &str) -> Value {
             "{path}?{}",
             serde_urlencoded::to_string(pairs).unwrap()
         ))
+        .header("x-csrf", csrf)
         .build()
     };
     let Ok(req) = req else { return error() };
@@ -79,7 +80,7 @@ fn message(code: &str) -> &'static str {
         "intent_conflict" => "The request changed. Check your entries.",
         "invalid_draft" | "invalid_request" => "Check the title, start time and capacity.",
         "rate_limited" => "Too many requests.",
-        "not_found" => "This workshop is not available yet.",
+        "not_found" => "This item is unavailable. Refresh before trying again.",
         _ => "We could not complete your request. Please try again.",
     }
 }
@@ -90,6 +91,9 @@ impl Model {
         self.data.set(Value::Null);
         self.details.set(Value::Null);
         self.retry.set(None);
+        self.query.set(String::new());
+        self.offset.set(0);
+        self.only_free.set(false);
         self.busy.set(false);
         self.notice.set(String::new());
     }
@@ -139,6 +143,21 @@ impl Model {
             if id == "list_managed"
                 && let Some(items) = result["items"].as_array_mut()
             {
+                // Never issue follow-up reads for an earlier account.
+                let current = api("session", json!({}), "").await;
+                if self.generation.get_untracked() != generation {
+                    return;
+                }
+                if current["error"] == "unavailable" {
+                    self.busy.set(false);
+                    self.retry.set(Some((id, args)));
+                    self.notice.set(message("unavailable").into());
+                    return;
+                }
+                if current["csrf"] != csrf {
+                    self.clear();
+                    return;
+                }
                 for item in items.iter_mut().filter(|c| c["published"] == true) {
                     let v = api(
                         "get_workshop",
@@ -146,9 +165,13 @@ impl Model {
                         &csrf,
                     )
                     .await;
+                    if v["error"] == "unauthorized" {
+                        self.clear();
+                        return;
+                    }
                     item["availability"] = json!(match v["error"].as_str() {
                         None => "Enrollment open",
-                        Some("not_found") => "Published",
+                        Some("not_found") => "Published · Enrollment pending",
                         _ => "Availability unverified",
                     });
                 }
@@ -156,11 +179,23 @@ impl Model {
             if self.generation.get_untracked() != generation {
                 return;
             }
-            self.busy.set(false);
             if (id == "logout" && result["error"].is_null()) || result["error"] == "unauthorized" {
                 self.clear();
                 return;
             }
+            if result["error"] != "unavailable" {
+                let current = api("session", json!({}), "").await;
+                if self.generation.get_untracked() != generation {
+                    return;
+                }
+                if current["error"] == "unavailable" {
+                    result = json!({"error":"unavailable"});
+                } else if current["csrf"] != csrf {
+                    self.clear();
+                    return;
+                }
+            }
+            self.busy.set(false);
             if let Some(code) = result["error"].as_str() {
                 let mut text = message(code).to_owned();
                 if let Some(t) = result["retry_after"].as_u64() {
@@ -175,14 +210,6 @@ impl Model {
                 if code == "workshop_full" {
                     self.details.set(json!({"full":args["workshop_id"]}));
                 }
-                return;
-            }
-            let current = api("session", json!({}), "").await;
-            if self.generation.get_untracked() != generation {
-                return;
-            }
-            if current["csrf"] != csrf {
-                self.clear();
                 return;
             }
             self.retry.set(None);
@@ -235,6 +262,7 @@ fn Draft(m: Model) -> impl IntoView {
     let start = RwSignal::new(String::new());
     let capacity = RwSignal::new("1".to_owned());
     let valid = RwSignal::new(Some(1i32));
+    let disabled = m.disabled();
     let save = Callback::new(move |_| {
         let ms = js_sys::Date::parse(&start.get_untracked());
         if !ms.is_finite() || title.get_untracked().trim().is_empty() {
@@ -247,7 +275,7 @@ fn Draft(m: Model) -> impl IntoView {
     <label for="title">"Title"</label><Input id="title".into() value=title/>
     <label for="start">"Start time on this device"</label><Input id="start".into() value=start kind="datetime-local"/>
     <NumberField id="capacity" label="Capacity".to_owned() min=1 max=i32::MAX value=capacity on_value=Callback::new(move|v|valid.set(v))/>
-    <Button on_press=save disabled=Signal::derive(move||valid.get().is_none()||m.disabled().get())>"Save draft"</Button>
+    <Button on_press=save disabled=Signal::derive(move||valid.get().is_none()||disabled.get())>"Save draft"</Button>
     </div></details>}
 }
 #[component]
@@ -389,8 +417,8 @@ fn main() {
         let cards=serde_json::from_value::<Page>(data.clone().without_info()).unwrap();
         let offset=m.offset.get_untracked();
         view!{<div class="tiles">{cards.items.into_iter().enumerate().map(|(i,c)|view!{<Item m=m card=c info=data["items"][i]["availability"].as_str().unwrap_or_default().to_owned()/>}).collect_view()}</div>
-        <div class="actions">{(offset>0&&m.tab.get()==Tab::Explore).then(||view!{<Button on_press=page(offset.saturating_sub(12))>"Previous"</Button>})}
-        {cards.cursor.map(|n|view!{<Button on_press=page(n)>"Next"</Button>})}</div>}.into_any()
+        <div class="actions">{(offset>0&&m.tab.get()==Tab::Explore).then(||view!{<Button on_press=page(offset.saturating_sub(12)) disabled=m.disabled()>"Previous"</Button>})}
+        {cards.cursor.map(|n|view!{<Button on_press=page(n) disabled=m.disabled()>"Next"</Button>})}</div>}.into_any()
         }
         }}
         }.into_any()}}

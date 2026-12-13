@@ -221,7 +221,10 @@ fn compatible(api: &Value, mcp: &Value) -> Result<()> {
         };
         ensure!(
             normalize(input, input, 0)? == expected
-                && normalize(output, output, 0)?
+                && output["type"] == "object"
+                && output["oneOf"].as_array().is_some_and(|a| a.len() == 2)
+                && output["oneOf"][1] == op.tool_output()["oneOf"][1]
+                && normalize(&output["oneOf"][0], output, 0)?
                     == normalize(
                         &operation["responses"]["200"]["content"]["application/json"]["schema"],
                         api,

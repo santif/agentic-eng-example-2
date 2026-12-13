@@ -23,6 +23,8 @@ struct App {
     issuer: Issuer,
     internal: String,
     base: String,
+    scheduling: String,
+    enrollment: String,
     http: reqwest::Client,
     quota: redis_kit::Store,
     max: u64,
@@ -51,7 +53,11 @@ async fn auth(State(g): State<Gateway>, mut request: Request, next: Next) -> Res
         .get("authorization")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
-    let Some(user) = token.and_then(|t| g.0.issuer.verify(t, aud, client)) else {
+    let user = match token {
+        Some(t) => g.0.issuer.verify(t, aud, client).await,
+        None => None,
+    };
+    let Some(user) = user else {
         let mut r = failure(401, "unauthorized");
         let challenge = if mcp {
             format!(
@@ -98,11 +104,15 @@ impl Gateway {
                 Ok(Some(wait)) => return (429, json!({"error":"rate_limited","retry_after":wait})),
                 Err(_) => return unavailable,
             }
-            let port = if op.scheduling() { 18083 } else { 18084 };
+            let service = if op.scheduling() {
+                &self.0.scheduling
+            } else {
+                &self.0.enrollment
+            };
             let Ok(response) = self
                 .0
                 .http
-                .post(format!("http://127.0.0.1:{port}/execute"))
+                .post(format!("{service}/execute"))
                 .header("x-internal", &self.0.internal)
                 .header("x-actor", &user.sub)
                 .header("x-trace", &trace)
@@ -149,7 +159,10 @@ async fn rest(
     Path(id): Path<String>,
     Json(args): Json<Value>,
 ) -> Response {
-    if !find(&id).is_some_and(|op| op.write) {
+    let Some(op) = find(&id) else {
+        return failure(404, "not_found");
+    };
+    if !op.write {
         return failure(405, "method_not_allowed");
     }
     respond(&g, &actor, &id, args).await
@@ -179,7 +192,7 @@ impl ServerHandler for Gateway {
             .filter(|o| o.tool)
             .map(|o| {
                 let mut tool = Tool::new(o.id, o.about, (o.input)().as_object().unwrap().clone());
-                tool.output_schema = Some(Arc::new((o.output)().as_object().unwrap().clone()));
+                tool.output_schema = Some(Arc::new(o.tool_output().as_object().unwrap().clone()));
                 tool
             })
             .collect();
@@ -217,10 +230,13 @@ async fn main() -> anyhow::Result<()> {
     let g = Gateway(Arc::new(App {
         issuer,
         base,
+        scheduling: var("SCHEDULING_URL").unwrap_or_else(|_| "http://127.0.0.1:18083".into()),
+        enrollment: var("ENROLLMENT_URL").unwrap_or_else(|_| "http://127.0.0.1:18084".into()),
         internal: var("INTERNAL")?,
         max: var("QUOTA").unwrap_or("120".into()).parse()?,
         quota: redis_kit::Store::new(&var("RATE_URL")?, "quota", Duration::from_secs(2))?,
         http: reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(8))
             .build()?,
     }));

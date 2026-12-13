@@ -11,3 +11,7 @@ The same authorized person repeating an operation with the same key and normaliz
 ## Example consent
 
 A request without waitlist consent returns `workshop_full`. Adding consent while reusing its key returns `intent_conflict`. After consent, a new key can yield a waiting receipt. Even after promotion, repeating the request returns the waiting receipt. A fresh read reports confirmation.
+
+## Example delayed
+
+Enrollment attempted before a published workshop reaches Enrollment returns a final `not_found` receipt. A retry with the same key always returns that receipt. Refresh workshop details and authorize a fresh intent after the workshop appears.

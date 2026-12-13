@@ -17,6 +17,9 @@ async fn login(page: &Page, name: &str) -> anyhow::Result<()> {
     page.set_default_timeout(8000.).await;
     page.goto(&format!("{}/login", var("ORIGIN")?), None)
         .await?;
+    enter_credentials(page, name).await
+}
+async fn enter_credentials(page: &Page, name: &str) -> anyhow::Result<()> {
     page.locator("#username").fill(name, None).await?;
     page.locator("#password")
         .fill(&var("TEST_PASSWORD")?, None)
@@ -42,6 +45,10 @@ async fn oidc_session() -> anyhow::Result<()> {
     let auth = format!("__Host-ronda={}", sid.value);
     let host = var("ORIGIN")?;
     let client = Client::new();
+    let root = client.get(&host).send().await?;
+    assert_eq!(root.headers()["x-frame-options"], "DENY");
+    let policy = root.headers()["content-security-policy"].to_str()?;
+    assert!(policy.contains("frame-ancestors 'none'") && policy.contains("sha256-"));
     let session = || {
         client
             .get(format!("{host}/session"))
@@ -131,7 +138,11 @@ async fn workshop_journey() -> anyhow::Result<()> {
         .locator("text=Workshop published.")
         .wait_for(None)
         .await?;
-    let read = ().serve(transport(token("bruno", "agent", "read").await)).await?;
+    let read = ()
+        .serve(transport(
+            agent_grant(browser.new_page().await?, "read").await?,
+        ))
+        .await?;
     let mut workshop = Value::Null;
     for _ in 0..30 {
         let found = read
@@ -158,7 +169,11 @@ async fn workshop_journey() -> anyhow::Result<()> {
     anna.locator("text=Enrollment confirmed.")
         .wait_for(None)
         .await?;
-    let agent = ().serve(transport(token("bruno", "agent", "read enroll").await)).await?;
+    let agent = ()
+        .serve(transport(
+            agent_grant(browser.new_page().await?, "read enroll").await?,
+        ))
+        .await?;
     for (consent, field, result) in [
         (false, "error", "workshop_full"),
         (true, "status", "waiting"),
@@ -197,4 +212,218 @@ async fn workshop_journey() -> anyhow::Result<()> {
         .await?;
     browser.close().await?;
     Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires a browser and running services"]
+async fn lost_session_requires_sign_in() -> anyhow::Result<()> {
+    let pw = Playwright::launch().await?;
+    let browser = pw.chromium().launch_with_options(launch()).await?;
+    let page = browser.new_page().await?;
+    login(&page, "ana").await?;
+    page.locator("button:text-is('Refresh'):enabled")
+        .wait_for(None)
+        .await?;
+    let cookies = page.context()?.cookies(None).await?;
+    let sid = &cookies
+        .iter()
+        .find(|c| c.name == "__Host-ronda")
+        .unwrap()
+        .value;
+    let store = redis_kit::Store::new(
+        &var("SESSION_URL")?,
+        "session",
+        std::time::Duration::from_secs(2),
+    )?;
+    let raw = store.get(sid).await?.expect("session");
+    let session: Value = serde_json::from_str(&raw)?;
+    let until = session["until"].as_u64().unwrap();
+    assert!(until > identity::now() && until <= identity::now() + 1800);
+    store.delete(sid).await?;
+    let response = Client::new()
+        .get(format!("{}/session", var("ORIGIN")?))
+        .header("cookie", format!("__Host-ronda={sid}"))
+        .send()
+        .await?;
+    assert_eq!(response.status(), 401);
+    page.locator("button:text-is('Refresh')")
+        .click(None)
+        .await?;
+    page.locator("a[href='/login']").wait_for(None).await?;
+    assert_eq!(page.locator("article").count().await?, 0);
+    browser.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires a browser and running services"]
+async fn delayed_response_cannot_cross_accounts() -> anyhow::Result<()> {
+    use std::sync::Arc;
+    use tokio::sync::Notify;
+    let pw = Playwright::launch().await?;
+    let browser = pw.chromium().launch_with_options(launch()).await?;
+    let context = browser.new_context().await?;
+    let private_title = format!("Private draft {}", key());
+    let saved=Client::new().post(format!("{}/api/create_draft",var("GATEWAY")?))
+        .bearer_auth(token("clara","web","read").await)
+        .json(&json!({"intent":key(),"title":private_title,"starts_at":identity::now()+7200,"capacity":1}))
+        .send().await?;
+    assert!(saved.status().is_success());
+    let first = context.new_page().await?;
+    login(&first, "clara").await?;
+    let ready = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let (arrived, resume) = (ready.clone(), release.clone());
+    // Pause the genuine response in transit. Both tabs use the same cookie jar.
+    first
+        .route("**/api/list_managed*", move |route| {
+            let (arrived, resume) = (arrived.clone(), resume.clone());
+            let private_title = private_title.clone();
+            async move {
+                let reply = route.fetch(None).await?;
+                assert!(reply.ok() && reply.text()?.contains(&private_title));
+                arrived.notify_one();
+                resume.notified().await;
+                route
+                    .fulfill(
+                        playwright_rs::FulfillOptions::builder()
+                            .status(reply.status())
+                            .content_type("application/json")
+                            .body(reply.body().to_vec())
+                            .build(),
+                    )
+                    .await
+            }
+        })
+        .await?;
+    first
+        .locator("button:text-is('Manage workshops')")
+        .click(None)
+        .await?;
+    tokio::time::timeout(std::time::Duration::from_secs(10), ready.notified()).await?;
+    // Clear the identity provider login before choosing a different account.
+    context.clear_cookies(None).await?;
+    let second = context.new_page().await?;
+    login(&second, "ana").await?;
+    second
+        .locator("button:text-is('Refresh'):enabled")
+        .wait_for(None)
+        .await?;
+    release.notify_one();
+    first.locator("a[href='/login']").wait_for(None).await?;
+    assert_eq!(first.locator("article").count().await?, 0);
+    assert_eq!(
+        second
+            .locator("button:text-is('Manage workshops')")
+            .count()
+            .await?,
+        0
+    );
+    second
+        .locator("button:text-is('My enrollments')")
+        .click(None)
+        .await?;
+    second
+        .locator("h1:text-is('My enrollments')")
+        .wait_for(None)
+        .await?;
+    browser.close().await?;
+    Ok(())
+}
+
+// A loopback OAuth client for the local realm. Each authorization starts in a
+// fresh browser context. No user password or bearer token enters the callback.
+async fn agent_grant(page: Page, scope: &str) -> anyhow::Result<String> {
+    use axum::{Router, extract::Query, routing::get};
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use sha2::{Digest, Sha256};
+    use std::{collections::HashMap, time::Duration};
+    use tokio::sync::mpsc;
+    let client = Client::new();
+    let resource = format!("{}/mcp", var("GATEWAY")?);
+    let discovery = client.post(&resource).send().await?;
+    let challenge = discovery.headers()["www-authenticate"].to_str()?;
+    let metadata = challenge
+        .split('"')
+        .nth(1)
+        .ok_or_else(|| anyhow::anyhow!("Missing metadata"))?;
+    let protected: Value = client.get(metadata).send().await?.json().await?;
+    assert_eq!(protected["resource"], resource);
+    let issuer = protected["authorization_servers"][0].as_str().unwrap();
+    assert_eq!(issuer, var("ISSUER")?);
+    let provider: Value = client
+        .get(format!("{issuer}/.well-known/openid-configuration"))
+        .send()
+        .await?
+        .json()
+        .await?;
+    assert_eq!(provider["issuer"], issuer);
+    let verifier = format!("{}{}", key(), key());
+    let state = key();
+    let expected = state.clone();
+    let (send, mut receive) = mpsc::channel(1);
+    let app = Router::new().route(
+        "/callback",
+        get(move |Query(q): Query<HashMap<String, String>>| {
+            let expected = expected.clone();
+            let send = send.clone();
+            async move {
+                if q.get("state") == Some(&expected)
+                    && let Some(code) = q.get("code")
+                {
+                    let _ = send.try_send(code.clone());
+                    return "Authorization received.";
+                }
+                "Authorization failed."
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:18085").await?;
+    let callback = "http://127.0.0.1:18085/callback";
+    let mut url = reqwest::Url::parse(provider["authorization_endpoint"].as_str().unwrap())?;
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    url.query_pairs_mut().extend_pairs([
+        ("client_id", "agent"),
+        ("scope", scope),
+        ("response_type", "code"),
+        ("state", &state),
+        ("redirect_uri", callback),
+        ("code_challenge", &challenge),
+        ("code_challenge_method", "S256"),
+        ("resource", resource.as_str()),
+    ]);
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+    page.goto(url.as_str(), None)
+        .await
+        .map_err(|_| anyhow::anyhow!("Authorization unavailable"))?;
+    enter_credentials(&page, "bruno").await?;
+    let code = tokio::time::timeout(Duration::from_secs(10), receive.recv())
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("Authorization code missing"))?;
+    server.abort();
+    let _ = server.await;
+    let grant: Value = client
+        .post(provider["token_endpoint"].as_str().unwrap())
+        .form(&[
+            ("client_id", "agent"),
+            ("grant_type", "authorization_code"),
+            ("code", &code),
+            ("redirect_uri", callback),
+            ("code_verifier", &verifier),
+            ("resource", &resource),
+        ])
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let granted = grant["scope"].as_str().unwrap_or_default();
+    assert_eq!(
+        granted.split_whitespace().any(|s| s == "enroll"),
+        scope.contains("enroll")
+    );
+    Ok(grant["access_token"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("Missing grant"))?
+        .to_owned())
 }
