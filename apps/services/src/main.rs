@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod memory;
+use application::Store;
 mod application;
 mod events;
 mod postgres;
@@ -32,7 +35,9 @@ async fn execute(
     {
         return (StatusCode::FORBIDDEN, Json(json!({"error":"forbidden"})));
     }
-    let v = postgres::execute(&ctx.pool, actor, &req)
+    let v = ctx
+        .pool
+        .execute(actor, &req)
         .await
         .unwrap_or_else(|_| json!({"error":"unavailable"}));
     let code = match v["error"].as_str() {

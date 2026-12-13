@@ -38,6 +38,11 @@ impl Bus {
             .await?;
         Ok(Self { context, stream })
     }
+    pub async fn delete_stream(self) -> Result<()> {
+        let name = self.stream.cached_info().config.name.clone();
+        self.context.delete_stream(name).await?;
+        Ok(())
+    }
     pub async fn publish(&self, subject: &str, id: &str, body: &[u8]) -> Result<bool> {
         let ack = self
             .context

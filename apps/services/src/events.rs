@@ -1,4 +1,4 @@
-use crate::postgres;
+use crate::application::Store;
 use anyhow::Result;
 use contracts::Published;
 use jetstream_kit::{Bus, delay};
@@ -55,7 +55,7 @@ async fn consume(pool: &PgPool, bus: &Bus) -> Result<()> {
             .ok()
             .filter(|e| e.valid() && msg.header("Nats-Msg-Id") == Some(e.event_id.as_str()));
         if let Some(e) = event {
-            if postgres::receive(pool, e).await.is_ok() {
+            if pool.receive(e).await.is_ok() {
                 msg.ack().await?
             } else {
                 msg.retry().await?

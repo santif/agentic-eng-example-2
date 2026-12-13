@@ -4,6 +4,15 @@ use enrollment::{Enrollment, EnrollmentStatus, WorkshopRecord};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+pub trait Store {
+    fn execute(
+        &self,
+        actor: &str,
+        request: &Request,
+    ) -> impl Future<Output = anyhow::Result<Value>> + Send;
+    fn receive(&self, event: Published) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
 #[derive(Clone)]
 pub struct Record {
     pub card: Card,
