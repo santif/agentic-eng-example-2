@@ -1,6 +1,7 @@
 fn main() {
     for (name, value) in [
         ("openapi", contracts::openapi()),
+        ("mcp", contracts::mcp_tools()),
         (
             "WorkshopPublished.v1.schema",
             serde_json::json!(schemars::schema_for!(contracts::Published)),

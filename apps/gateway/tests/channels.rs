@@ -40,6 +40,19 @@ async fn discovery_and_query() -> anyhow::Result<()> {
     let peer = ().serve(transport(read)).await?;
     let tools = peer.list_all_tools().await?;
     assert_eq!(tools.len(), 5);
+    let catalog = contracts::mcp_tools();
+    for tool in &tools {
+        let expected = catalog["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == tool.name.as_ref())
+            .unwrap();
+        let actual = json!(tool);
+        for field in ["name", "inputSchema", "outputSchema", "description"] {
+            assert_eq!(actual[field], expected[field], "{field}");
+        }
+    }
     assert!(
         tools
             .iter()
@@ -94,6 +107,7 @@ async fn workshop(coordinator: &str) -> String {
 }
 #[tokio::test]
 #[ignore = "requires the local environment"]
+/// Covers ENR-OWNERSHIP#visibility REQUEST-RECEIPTS#consent ENR-QUEUE#promotion
 async fn promotion_and_race() -> anyhow::Result<()> {
     let c = token("clara", "web", "read").await;
     let a = token("ana", "web", "read").await;

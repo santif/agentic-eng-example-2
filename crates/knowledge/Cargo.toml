@@ -1,0 +1,11 @@
+[package]
+name = "knowledge"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+contracts = { path = "../contracts" }
+serde_json.workspace = true
+syn = { version = "2", features = ["full"] }

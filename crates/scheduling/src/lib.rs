@@ -32,6 +32,7 @@ pub fn publish(
     Ok(())
 }
 #[test]
+/// Covers SCH-PUBLICATION#limits
 fn rules() {
     use Error::*;
     for (t, n) in [("  ", 1), ("Printmaking", 0), (&"★".repeat(161), 1)] {

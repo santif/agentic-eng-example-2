@@ -248,3 +248,11 @@ pub fn openapi() -> Value {
     doc["components"]["schemas"] = json!(g.take_definitions(true));
     doc
 }
+
+/// The operation ID is also the public MCP tool name.
+pub fn mcp_tools() -> Value {
+    let tools: Vec<_> = OPS.iter().filter(|op| op.tool).map(|op| {
+        json!({"name":op.id,"description":op.about,"inputSchema":(op.input)(),"outputSchema":(op.output)()})
+    }).collect();
+    json!({"tools": tools})
+}

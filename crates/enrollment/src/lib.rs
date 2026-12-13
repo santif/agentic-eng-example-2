@@ -123,6 +123,7 @@ mod tests {
         }};
     }
     #[test]
+    /// Covers ENR-CAPACITY#seats
     fn enrollment_capacity() {
         assert!(matches!(
             WorkshopRecord::new(10, 0, vec![]),
@@ -148,6 +149,7 @@ mod tests {
         }
     }
     #[test]
+    /// Covers ENR-QUEUE#promotion
     fn fifo() {
         let mut f = WorkshopRecord::new(10, 1, vec![]).unwrap();
         for a in ["a", "b", "c", "d"] {
@@ -165,6 +167,7 @@ mod tests {
         assert_eq!(f.enroll(9, "a", "new", true), Ok(EnrollmentStatus::Waiting));
     }
     #[test]
+    /// Covers ENR-CUTOFF#boundary
     fn cutoff() {
         let mut f = WorkshopRecord::new(10, 1, vec![]).unwrap();
         f.enroll(9, "a", "1", false).unwrap();

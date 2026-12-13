@@ -86,6 +86,7 @@ fn published_samples() {
     }
 }
 #[test]
+/// Covers ENR-CAPACITY#seats
 fn examples_and_codes() {
     let o = find("enroll").unwrap();
     for (_, allow, outcome, _) in examples() {

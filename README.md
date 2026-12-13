@@ -59,3 +59,9 @@ The [CI workflow](.github/workflows/verify.yml) starts a fresh stack and retains
 Scheduling reports the age of the oldest pending outbox record in seconds, including during a broker outage. Enrollment reports pending deliveries and redeliveries. Pool and connection failures, deadlocks, serialization failures and lock timeouts retry with increasing delays. Invalid events, permanent data errors and failed constraints go to the durable subject `quarantine.published.v1`. The broker must confirm the quarantine write before the original delivery is acknowledged.
 
 Review the reason and original identifier on the next quarantined event. After correcting its cause, validate the corrected payload against the [event schema](contracts/WorkshopPublished.v1.schema.json). Keep the event identifier. From a shell with `scripts/env.sh` sourced, run `cargo run --locked -p services -- replay "$CORRECTED_EVENT_FILE"`. The command handles one event. A mismatched identifier, invalid payload or duplicate publication within the five-second broker window leaves the quarantined item available for redelivery. Verify the resulting workshop through a fresh detail query.
+
+### Knowledge and contract changes
+
+Start from the [coverage table](kb/index.md#coverage). The [operation registry](crates/contracts/src/lib.rs) supplies the route, role, scope, typed request and reply. The [MCP catalog](contracts/mcp.json) uses the operation ID as the tool name. The checker compares the schemas after resolving local references. A live client also checks each advertised tool against the exported catalog.
+
+Run `cargo run --locked --bin export_contracts` and `cargo run --locked -p knowledge -- --write` after changing a relationship. Review the generated diff and run `cargo test --locked -p knowledge`. The negative tests alter the actual bundle in memory to exercise rejection paths.

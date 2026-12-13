@@ -68,6 +68,7 @@ impl Memory {
     }
 }
 #[tokio::test]
+/// Covers ENR-CUTOFF#boundary ENR-AVAILABILITY#projection
 async fn cross_context_receipts_and_cutoff() {
     let scheduling = Memory::default();
     let enrollments = Memory::default();

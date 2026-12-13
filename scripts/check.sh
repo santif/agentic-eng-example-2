@@ -26,6 +26,7 @@ check cargo fmt --manifest-path kit/ui/Cargo.toml --all --check
 check scripts/check-domains.sh
 check cargo test --workspace --locked
 check cargo run --locked --bin export_contracts
+check cargo run --locked -p knowledge
 check git diff --exit-code "$revision" -- contracts
 check cargo test --locked -p services --bin services -- --ignored --test-threads=1
 check cargo test --locked -p gateway --test channels --test browser -- --ignored --test-threads=1

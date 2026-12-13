@@ -97,6 +97,7 @@ async fn oidc_session() -> anyhow::Result<()> {
 }
 #[tokio::test]
 #[ignore = "requires a browser and running services"]
+/// Covers ENR-QUEUE#promotion REQUEST-RECEIPTS#consent
 async fn workshop_journey() -> anyhow::Result<()> {
     let pw = Playwright::launch().await?;
     let browser = pw.chromium().launch_with_options(launch()).await?;

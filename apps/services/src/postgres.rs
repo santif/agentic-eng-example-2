@@ -208,6 +208,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires PostgreSQL"]
+    /// Covers ENR-CUTOFF#boundary
     async fn cutoff_after_blocking_and_duplicate_submissions() -> Result<()> {
         let pool = database("ENROLLMENT_DATABASE").await?;
         let now: i64 =
@@ -264,6 +265,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires PostgreSQL and JetStream"]
+    /// Covers ENR-AVAILABILITY#projection
     async fn recover_after_commit_before_ack() -> Result<()> {
         let pool = database("ENROLLMENT_DATABASE").await?;
         let event = event(1);

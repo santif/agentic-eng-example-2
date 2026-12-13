@@ -1,0 +1,485 @@
+{
+  "tools": [
+    {
+      "description": "Search by title, start time and availability. Use the cursor to fetch the next page.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "cursor": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "from": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "title": "Search",
+        "type": "object"
+      },
+      "name": "search_workshops",
+      "outputSchema": {
+        "$defs": {
+          "Card": {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "capacity": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "starts_at": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workshop_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workshop_id",
+              "title",
+              "starts_at",
+              "capacity",
+              "published"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/Card"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page",
+        "type": "object"
+      }
+    },
+    {
+      "description": "Get the start time in Unix seconds and current availability.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "workshop_id": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "workshop_id"
+        ],
+        "title": "Workshop",
+        "type": "object"
+      },
+      "name": "get_workshop",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "capacity": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "starts_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workshop_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workshop_id",
+          "title",
+          "starts_at",
+          "capacity",
+          "published"
+        ],
+        "title": "Card",
+        "type": "object"
+      }
+    },
+    {
+      "description": "List my enrollments and their current status.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "title": "Empty",
+        "type": "object"
+      },
+      "name": "list_my_enrollments",
+      "outputSchema": {
+        "$defs": {
+          "Booking": {
+            "additionalProperties": false,
+            "properties": {
+              "enrollment_id": {
+                "type": "string"
+              },
+              "position": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "status": {
+                "$ref": "#/$defs/Status"
+              },
+              "workshop": {
+                "$ref": "#/$defs/Card"
+              }
+            },
+            "required": [
+              "enrollment_id",
+              "workshop",
+              "status"
+            ],
+            "type": "object"
+          },
+          "Card": {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "capacity": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "starts_at": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workshop_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workshop_id",
+              "title",
+              "starts_at",
+              "capacity",
+              "published"
+            ],
+            "type": "object"
+          },
+          "Status": {
+            "enum": [
+              "confirmed",
+              "waiting",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/Booking"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Bookings",
+        "type": "object"
+      }
+    },
+    {
+      "description": "Confirm the workshop and time before enrolling. After workshop_full, ask for waitlist consent and use a new intent key. Changing arguments with the same key returns intent_conflict.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "allow_waitlist": {
+            "type": "boolean"
+          },
+          "intent": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "workshop_id": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "workshop_id",
+          "allow_waitlist",
+          "intent"
+        ],
+        "title": "Enroll",
+        "type": "object"
+      },
+      "name": "enroll",
+      "outputSchema": {
+        "$defs": {
+          "Card": {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "capacity": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "starts_at": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workshop_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workshop_id",
+              "title",
+              "starts_at",
+              "capacity",
+              "published"
+            ],
+            "type": "object"
+          },
+          "Status": {
+            "enum": [
+              "confirmed",
+              "waiting",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "enrollment_id": {
+            "type": "string"
+          },
+          "position": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/$defs/Status"
+          },
+          "workshop": {
+            "$ref": "#/$defs/Card"
+          }
+        },
+        "required": [
+          "enrollment_id",
+          "workshop",
+          "status"
+        ],
+        "title": "Booking",
+        "type": "object"
+      }
+    },
+    {
+      "description": "Confirm the workshop, time and loss of the seat before cancelling.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "enrollment_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "intent": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "enrollment_id",
+          "intent"
+        ],
+        "title": "Cancel",
+        "type": "object"
+      },
+      "name": "cancel_enrollment",
+      "outputSchema": {
+        "$defs": {
+          "Card": {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "capacity": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "starts_at": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workshop_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workshop_id",
+              "title",
+              "starts_at",
+              "capacity",
+              "published"
+            ],
+            "type": "object"
+          },
+          "Status": {
+            "enum": [
+              "confirmed",
+              "waiting",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "enrollment_id": {
+            "type": "string"
+          },
+          "position": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/$defs/Status"
+          },
+          "workshop": {
+            "$ref": "#/$defs/Card"
+          }
+        },
+        "required": [
+          "enrollment_id",
+          "workshop",
+          "status"
+        ],
+        "title": "Booking",
+        "type": "object"
+      }
+    }
+  ]
+}
