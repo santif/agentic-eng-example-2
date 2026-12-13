@@ -1,40 +1,9 @@
+mod support;
 use reqwest::Client;
-use rmcp::{
-    ServiceExt,
-    model::CallToolRequestParams,
-    transport::{
-        StreamableHttpClientTransport, streamable_http_client::StreamableHttpClientTransportConfig,
-    },
-};
+use rmcp::{ServiceExt, model::CallToolRequestParams};
 use serde_json::{Value, json};
 use std::env::var;
-async fn token(name: &str, client: &str, scope: &str) -> String {
-    let url = format!("{}/protocol/openid-connect/token", var("ISSUER").unwrap());
-    let value: Value = Client::new()
-        .post(url)
-        .form(&[
-            ("username", name),
-            ("client_id", client),
-            ("grant_type", "password"),
-            ("password", &var("TEST_PASSWORD").unwrap()),
-            ("scope", scope),
-        ])
-        .send()
-        .await
-        .unwrap()
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    value["access_token"].as_str().unwrap().into()
-}
-fn transport(token: String) -> StreamableHttpClientTransport<reqwest::Client> {
-    StreamableHttpClientTransport::from_config(
-        StreamableHttpClientTransportConfig::with_uri(format!("{}/mcp", var("GATEWAY").unwrap()))
-            .auth_header(token),
-    )
-}
+use support::*;
 #[tokio::test]
 #[ignore = "requires the local environment"]
 async fn discovery_and_query() -> anyhow::Result<()> {
@@ -87,9 +56,6 @@ async fn discovery_and_query() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn key() -> String {
-    uuid::Uuid::new_v4().to_string()
-}
 async fn rest(auth: &str, id: &str, args: Value) -> Value {
     let op = contracts::find(id).unwrap();
     let url = format!("{}{}", var("GATEWAY").unwrap(), op.path());
@@ -125,9 +91,6 @@ async fn workshop(coordinator: &str) -> String {
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
     panic!("Workshop projection missing");
-}
-fn call(id: &'static str, args: Value) -> CallToolRequestParams {
-    CallToolRequestParams::new(id).with_arguments(args.as_object().unwrap().clone())
 }
 #[tokio::test]
 #[ignore = "requires the local environment"]

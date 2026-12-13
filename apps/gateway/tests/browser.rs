@@ -1,7 +1,10 @@
+mod support;
 use playwright_rs::{LaunchOptions, Page, Playwright};
 use reqwest::Client;
+use rmcp::ServiceExt;
 use serde_json::{Value, json};
 use std::env::var;
+use support::*;
 fn launch() -> LaunchOptions {
     let opts = LaunchOptions::new().headless(true);
     if let Ok(path) = var("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH") {
@@ -89,6 +92,108 @@ async fn oidc_session() -> anyhow::Result<()> {
         204
     );
     assert_eq!(session().send().await?.status(), 401);
+    browser.close().await?;
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "requires a browser and running services"]
+async fn workshop_journey() -> anyhow::Result<()> {
+    let pw = Playwright::launch().await?;
+    let browser = pw.chromium().launch_with_options(launch()).await?;
+    let editor = browser.new_page().await?;
+    login(&editor, "clara").await?;
+    editor.locator("text=Manage workshops").click(None).await?;
+    editor
+        .locator("summary:has-text('New workshop')")
+        .click(None)
+        .await?;
+    let title = format!("Screen printing {}", key());
+    let item = format!("article:has-text('{title}')");
+    editor.locator("#title").fill(&title, None).await?;
+    editor
+        .locator("#start")
+        .fill("2040-06-10T14:15", None)
+        .await?;
+    editor.locator("#capacity").fill("0", None).await?;
+    editor
+        .locator("#capacity[aria-invalid=true]")
+        .wait_for(None)
+        .await?;
+    assert_eq!(editor.locator("#capacity").input_value(None).await?, "0");
+    editor.locator("#capacity").fill("1", None).await?;
+    editor.locator("text=Save draft").click(None).await?;
+    editor
+        .locator(&format!("{item} button:has-text('Publish')"))
+        .click(None)
+        .await?;
+    editor
+        .locator("text=Workshop published.")
+        .wait_for(None)
+        .await?;
+    let read = ().serve(transport(token("bruno", "agent", "read").await)).await?;
+    let mut workshop = Value::Null;
+    for _ in 0..30 {
+        let found = read
+            .call_tool(call("search_workshops", json!({"q":title})))
+            .await?
+            .structured_content
+            .unwrap();
+        if !found["items"][0].is_null() {
+            workshop = found["items"][0].clone();
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+    assert_eq!(workshop["title"], title);
+    assert_eq!(workshop["available"], 1);
+    read.cancel().await?;
+    let anna = browser.new_page().await?;
+    login(&anna, "ana").await?;
+    anna.locator("#query").fill(&title, None).await?;
+    anna.locator("button:text-is('Search')").click(None).await?;
+    anna.locator(&format!("{item} button:text-is('Enroll')"))
+        .click(None)
+        .await?;
+    anna.locator("text=Enrollment confirmed.")
+        .wait_for(None)
+        .await?;
+    let agent = ().serve(transport(token("bruno", "agent", "read enroll").await)).await?;
+    for (consent, field, result) in [
+        (false, "error", "workshop_full"),
+        (true, "status", "waiting"),
+    ] {
+        let args =
+            json!({"workshop_id":workshop["workshop_id"],"allow_waitlist":consent,"intent":key()});
+        let receipt = agent
+            .call_tool(call("enroll", args))
+            .await?
+            .structured_content
+            .unwrap();
+        assert_eq!(receipt[field], result);
+    }
+    agent.cancel().await?;
+    anna.locator("button:text-is('My enrollments')")
+        .click(None)
+        .await?;
+    anna.locator(&format!("{item} button:text-is('Cancel')"))
+        .click(None)
+        .await?;
+    anna.locator("dialog[open] button:text-is('Confirm cancellation')")
+        .click(None)
+        .await?;
+    anna.locator("text=Enrollment cancelled.")
+        .wait_for(None)
+        .await?;
+    let bruno = browser.new_page().await?;
+    login(&bruno, "bruno").await?;
+    bruno
+        .locator("button:text-is('My enrollments')")
+        .click(None)
+        .await?;
+    bruno
+        .locator(&format!("{item} p:text-is('Confirmed')"))
+        .wait_for(None)
+        .await?;
     browser.close().await?;
     Ok(())
 }
